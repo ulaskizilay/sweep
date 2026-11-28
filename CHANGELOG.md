@@ -1,0 +1,76 @@
+# Changelog
+
+All notable changes to `sweep` are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+`V0.1.0` is tagged but was never published: the release job stopped at its own
+test gate, so no archive exists for it. `V0.1.1` is the first published release.
+
+## [Unreleased]
+
+## [0.1.2] - 2026-11-17
+
+### Added
+
+- `installer` reads the downloads directory the user configured instead of
+  assuming `~/Downloads`.
+- `aur` names the helper command that cleans the part of the cache it leaves
+  alone.
+- A probe for the two artifact candidates, with thresholds fixed before the
+  measurement (`docs/ARTIFACT_CANDIDATES.md`).
+
+### Changed
+
+- The repository is public: release archives and the `sweep-cli` PKGBUILD are
+  installable without an authenticated client.
+- The orphan-cache deletion is declined, and `docs/ORPHAN_DATA.md` records the
+  counterexample that justifies the decision.
+
+### Fixed
+
+- The open-file test states the set it inspects instead of snapshotting `/proc`.
+
+## [0.1.1] - 2026-11-16
+
+The first release the pipeline can publish.
+
+### Added
+
+- `versions` rules keep the newest N entries, the launcher's target, and a
+  `keep_days` floor.
+- A release job that re-runs the suite against the tagged commit, checks that
+  the tag and the binary agree, and publishes the archive with `SHA256SUMS`.
+
+### Changed
+
+- Parent resolution is normalized once per plan instead of once per candidate.
+- Trash records are written after both handles are open, so a failed move cannot
+  leave a `.trashinfo` naming a file that is still where it was.
+- `ratatui` 0.30, which drops the `paste` dependency and the second `crossterm`
+  the build carried.
+- `~/` lines in the ignore file are anchored to `$HOME` even with one component.
+
+### Fixed
+
+- Six CI jobs that had never passed: the licence policy, the unprivileged
+  container, btrfs temporary directories, the fuzz toolchain and its musl
+  target, a copy-on-write note, and three tests that asserted the host instead
+  of the code.
+
+## [0.1.0] - 2026-11-07
+
+First tagged version. Ten commands: `doctor`, `rules`, `clean`, `purge`,
+`installer`, `uninstall`, `analyze`, `status`, `optimize`, `history`, plus `aur`
+and `completions`.
+
+Every deletion goes through one validated plan and a single non-recursive
+`unlinkat`; `clean`, `purge`, `installer`, and `aur` delete permanently while
+`analyze` and `uninstall` leftovers move to the freedesktop trash. Sizes are
+`st_blocks`, and a copy-on-write filesystem says so instead of promising space
+back.
+
+[Unreleased]: https://github.com/ulaskizilay/sweep/compare/V0.1.2...main
+[0.1.2]: https://github.com/ulaskizilay/sweep/compare/V0.1.1...V0.1.2
+[0.1.1]: https://github.com/ulaskizilay/sweep/compare/V0.1.0...V0.1.1
+[0.1.0]: https://github.com/ulaskizilay/sweep/releases/tag/V0.1.0
