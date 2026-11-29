@@ -54,9 +54,13 @@ is one row.
 | Filesystem | x86_64 | aarch64 |
 |---|---|---|
 | ext4 | - | - |
-| btrfs | - | - |
+| btrfs | [#10](https://github.com/ulaskizilay/sweep/issues/10) (CachyOS) | - |
 | xfs | - | - |
 | other | - | - |
+
+The first report is from CachyOS, an Arch-based distribution: the table records
+the filesystem and architecture, and the linked report names the distribution
+and kernel so the evidence stays checkable.
 
 A row is filled when a report includes a dry run whose roots live on that
 filesystem. `tmpfs` and `overlay` do not count: they are the CI environment.
