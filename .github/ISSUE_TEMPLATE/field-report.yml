@@ -1,0 +1,77 @@
+name: Field report
+description: How a released sweep build behaved on a real Arch machine
+title: "field: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `scripts/field_report.sh` on the machine and attach its output.
+        The script is read-only. Read the files under `raw/` first and redact
+        any path you do not want to publish.
+
+  - type: input
+    id: version
+    attributes:
+      label: sweep version
+      description: Output of `sweep --version` (a released tag, not a local build)
+      placeholder: sweep 0.1.2
+    validations:
+      required: true
+
+  - type: input
+    id: arch
+    attributes:
+      label: Architecture
+      placeholder: x86_64
+    validations:
+      required: true
+
+  - type: dropdown
+    id: filesystem
+    attributes:
+      label: Filesystem under the tested roots
+      multiple: true
+      options:
+        - ext4
+        - btrfs
+        - xfs
+        - zfs
+        - tmpfs
+        - other
+    validations:
+      required: true
+
+  - type: textarea
+    id: dry-run
+    attributes:
+      label: What the dry run reported
+      description: Paste the section table and the skipped list from `sweep clean --dry-run`.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: unexpected
+    attributes:
+      label: Unexplained refusals or skips
+      description: A root that exists and is writable but was still skipped without a reason is the most useful finding.
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: applied
+    attributes:
+      label: Applied run (optional)
+      description: If you ran `sweep clean --yes` on a section you could afford to lose, paste `sweep history --json --limit 1`.
+      render: json
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Confirmation
+      options:
+        - label: I reviewed the attached output for paths or data I do not want public.
+          required: true
