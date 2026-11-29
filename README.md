@@ -11,7 +11,7 @@
 
 <br>
 
-<img src="docs/assets/doctor.svg" alt="sweep doctor reporting mounts, copy-on-write status and snapshot directories" width="780">
+<img src="site/assets/doctor.svg" alt="sweep doctor reporting mounts, copy-on-write status and snapshot directories" width="780">
 
 <sub><code>sweep doctor</code>: inspects mounts, copy-on-write filesystems, snapshot trees, and kernel capabilities before anything runs.</sub>
 
@@ -36,8 +36,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
-  <img src="docs/assets/pipeline-light.svg" alt="Rules become a validated plan, and only then a single deletion syscall" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/pipeline-dark.svg">
+  <img src="site/assets/pipeline-light.svg" alt="Rules become a validated plan, and only then a single deletion syscall" width="900">
 </picture>
 
 </div>
@@ -95,7 +95,7 @@ sequenceDiagram
 Read-only summary of disk usage, memory, package cache, orphan packages, unowned cache directories, trash, user systemd units, and the last sweep, with actionable next commands.
 
 <div align="center">
-<img src="docs/assets/status.svg" alt="sweep status showing host health, disk usage, package cache, orphan cache, and actionable recommendations" width="780">
+<img src="site/assets/status.svg" alt="sweep status showing host health, disk usage, package cache, orphan cache, and actionable recommendations" width="780">
 </div>
 
 ### Previewing a Cleanup Plan (`sweep clean --dry-run`)
@@ -103,7 +103,7 @@ Read-only summary of disk usage, memory, package cache, orphan packages, unowned
 Shows every section, item count, refused paths with reasons, and the deterministic plan hash before touching a single byte.
 
 <div align="center">
-<img src="docs/assets/clean-dry-run.svg" alt="sweep clean --dry-run previewing a validated cleanup plan with plan hash and skip reasons" width="780">
+<img src="site/assets/clean-dry-run.svg" alt="sweep clean --dry-run previewing a validated cleanup plan with plan hash and skip reasons" width="780">
 </div>
 
 ### Interactive Disk Explorer (`sweep analyze`)
@@ -111,9 +111,9 @@ Shows every section, item count, refused paths with reasons, and the determinist
 Full-screen TUI to inspect directory sizes, sort by size/name/age, filter entries, and move chosen items to the freedesktop trash with a confirmation dialog.
 
 <div align="center">
-<img src="docs/assets/analyze.svg" alt="sweep analyze listing cache directories by size, largest first" width="780">
+<img src="site/assets/analyze.svg" alt="sweep analyze listing cache directories by size, largest first" width="780">
 <br><br>
-<img src="docs/assets/analyze-confirm.svg" alt="sweep analyze asking for confirmation before moving a cache directory to the trash" width="780">
+<img src="site/assets/analyze-confirm.svg" alt="sweep analyze asking for confirmation before moving a cache directory to the trash" width="780">
 </div>
 
 ---
