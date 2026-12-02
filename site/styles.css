@@ -127,6 +127,54 @@ code {
   text-decoration: none;
 }
 
+.nav-toggle {
+  display: none;
+}
+
+.nav-toggle-bars,
+.nav-toggle-bars::before,
+.nav-toggle-bars::after {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform var(--transition), opacity var(--transition);
+}
+
+.nav-toggle-bars {
+  position: relative;
+}
+
+.nav-toggle-bars::before,
+.nav-toggle-bars::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+
+.nav-toggle-bars::before {
+  top: -6px;
+}
+
+.nav-toggle-bars::after {
+  top: 6px;
+}
+
+.site-header.nav-open .nav-toggle-bars {
+  background: transparent;
+}
+
+.site-header.nav-open .nav-toggle-bars::before {
+  top: 0;
+  transform: rotate(45deg);
+}
+
+.site-header.nav-open .nav-toggle-bars::after {
+  top: 0;
+  transform: rotate(-45deg);
+}
+
 /* Layout & Grid System */
 .section {
   padding: 72px 0;
@@ -534,27 +582,62 @@ code {
   }
 
   .nav {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 12px 0;
-    gap: 10px;
+    min-height: 60px;
   }
 
-  .nav nav {
-    width: 100%;
-    min-width: 0;
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color var(--transition), background var(--transition);
+  }
+
+  .nav-toggle:hover {
+    border-color: var(--border-hover);
+    background: var(--surface-alt);
+  }
+
+  .nav-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: rgba(7, 11, 16, 0.96);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 18px 18px;
+    box-shadow: 0 18px 36px rgba(0, 0, 0, 0.45);
+  }
+
+  .site-header.nav-open .nav-menu {
+    display: block;
   }
 
   .nav-links {
-    width: 100%;
-    overflow-x: auto;
-    gap: 16px;
-    padding-bottom: 4px;
-    scrollbar-width: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
   }
 
-  .nav-links::-webkit-scrollbar {
-    display: none;
+  .nav-links a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    font-size: 0.98rem;
+  }
+
+  .nav-links a:hover {
+    background: var(--surface-alt);
   }
 
   .hero,
