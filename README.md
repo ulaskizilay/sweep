@@ -249,7 +249,7 @@ The repository is built from the released tag's PKGBUILD and currently serves
 `x86_64`; on `aarch64` use the PKGBUILD below. AUR registration is closed
 (December 2026), so this is the Arch channel until it reopens.
 
-### Release Archive (x86_64 / aarch64)
+### Release Archive (x86_64)
 
 ```bash
 gh release download -R ulaskizilay/sweep \
