@@ -1,6 +1,6 @@
 pkgbase = sweep-cli
 	pkgdesc = Terminal cleanup and maintenance for Arch Linux
-	pkgver = 0.1.2
+	pkgver = 0.1.3
 	pkgrel = 1
 	url = https://github.com/ulaskizilay/sweep
 	arch = x86_64
@@ -13,7 +13,7 @@ pkgbase = sweep-cli
 	provides = sweep-cli
 	provides = sweep
 	conflicts = sweep-cli-git
-	source = sweep-cli-0.1.2.tar.gz::https://github.com/ulaskizilay/sweep/archive/refs/tags/V0.1.2.tar.gz
-	sha256sums = 4b01e2723cce618ada61b0ac08936fe935fa82c28f3307df37adc640913cdf6d
+	source = sweep-cli-0.1.3.tar.gz::https://github.com/ulaskizilay/sweep/archive/refs/tags/V0.1.3.tar.gz
+	sha256sums = 19e886831dbeff507d9bf202fd8ba0dde4745120ecc974c2d2d00883ba88986b
 
 pkgname = sweep-cli
