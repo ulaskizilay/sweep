@@ -423,46 +423,48 @@ code {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+  overflow: hidden;
+  flex: 1;
+}
+
+.code-block pre {
   padding: 16px 68px 16px 16px;
   overflow-x: auto;
-  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
   scrollbar-width: thin;
   scrollbar-color: var(--border-hover) var(--bg);
 }
 
-.code-block::-webkit-scrollbar,
+.code-block pre::-webkit-scrollbar,
 .table-wrap::-webkit-scrollbar {
   height: 6px;
 }
 
-.code-block::-webkit-scrollbar-track,
+.code-block pre::-webkit-scrollbar-track,
 .table-wrap::-webkit-scrollbar-track {
   background: var(--bg);
   border-radius: 999px;
 }
 
-.code-block::-webkit-scrollbar-thumb,
+.code-block pre::-webkit-scrollbar-thumb,
 .table-wrap::-webkit-scrollbar-thumb {
   background: var(--border);
   border-radius: 999px;
 }
 
-.code-block::-webkit-scrollbar-thumb:hover,
+.code-block pre::-webkit-scrollbar-thumb:hover,
 .table-wrap::-webkit-scrollbar-thumb:hover {
   background: var(--border-hover);
-}
-
-.code-block pre {
-  font-family: var(--font-mono);
-  font-size: 0.84rem;
-  line-height: 1.55;
-  color: var(--text-secondary);
 }
 
 .copy-btn {
   position: absolute;
   top: 10px;
   right: 10px;
+  z-index: 1;
   font-family: var(--font-mono);
   font-size: 0.76rem;
   padding: 4px 10px;
