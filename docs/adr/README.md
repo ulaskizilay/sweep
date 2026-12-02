@@ -13,6 +13,7 @@ dönük yazıldı: karar kodda zaten uygulanmıştı ve gerekçesi kod yorumlar�
 | [0004](0004-ayricalik-yukseltmesi-ikinci-surec.md) | Ayrıcalık yükseltmesi ikinci süreç ve sabit argv ile yapılır | Kabul edildi |
 | [0005](0005-paket-kaynagi-tag-tarball.md) | Paket kaynağı tag tarball'ıdır, release arşivi değil | Kabul edildi |
 | [0006](0006-iki-ayri-paket-sweep-cli-ve-git.md) | `sweep-cli` ve `sweep-cli-git` ayrı paketlerdir | Kabul edildi |
+| [0007](0007-imzali-pacman-deposu-github-pages.md) | İmzalı pacman deposu GitHub Pages üzerinde yayınlanır | Kabul edildi |
 
 ## Yeni kayıt ekleme
 

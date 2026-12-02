@@ -244,7 +244,7 @@
           <span class="section-eyebrow">Get Started</span>
           <h2 class="section-title">Install</h2>
           <p class="section-subtitle">
-            Install the prebuilt release archive on x86_64 or build from source on Arch Linux with PKGBUILD.
+            Install from the signed pacman repository on Arch Linux, or download the verified x86_64 release archive.
           </p>
         </div>
 
@@ -264,15 +264,26 @@ install -m755 sweep-*/bin/sweep ~/.local/bin/</pre>
 
           <article class="card install-card">
             <span class="card-tag">Arch Linux</span>
-            <h3>Build with PKGBUILD</h3>
+            <h3>Install from the signed repository</h3>
             <div class="code-block">
-              <button class="copy-btn" type="button" data-copy="pkgbuild-cmd">Copy</button>
-              <pre id="pkgbuild-cmd">git clone https://github.com/ulaskizilay/sweep.git
-cd sweep/packaging/sweep-cli
-makepkg -si</pre>
+              <button class="copy-btn" type="button" data-copy="repo-cmd">Copy</button>
+              <pre id="repo-cmd">curl -fsSL https://ulaskizilay.github.io/sweep/repo/sweep.gpg -o sweep.gpg
+sudo pacman-key --add sweep.gpg
+sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons sweep.gpg \
+  | awk -F: '/^fpr:/{print $10; exit}')"</pre>
             </div>
+            <p class="install-note">
+              Add the <code>[sweep]</code> block from the README to
+              <code>/etc/pacman.conf</code>, then run <code>sudo pacman -Syu sweep-cli</code>.
+            </p>
           </article>
         </div>
+
+        <p class="install-note">
+          Or build the released tag yourself:
+          <code>git clone https://github.com/ulaskizilay/sweep.git</code> and
+          <code>makepkg -si</code> in <code>packaging/sweep-cli</code>.
+        </p>
       </div>
     </section>
   </main>

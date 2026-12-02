@@ -6,6 +6,7 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/pages.yml"
+      - ".github/actions/deploy-site/**"
   workflow_dispatch:
 
 permissions:
@@ -15,27 +16,21 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # `repo.yml` shares this group. Cancelling it would leave a pushed package
+  # branch undeployed, so a site deploy waits instead of taking its place.
+  cancel-in-progress: false
 
 jobs:
   deploy:
     name: deploy pages
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Assemble site bundle
-        run: |
-          mkdir -p _site
-          cp -r site/* _site/
-
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # The same action `repo.yml` uses: it copies `site/` and, when it exists,
+      # the signed pacman repository from the `repo` branch.
+      - id: deploy
+        uses: ./.github/actions/deploy-site
