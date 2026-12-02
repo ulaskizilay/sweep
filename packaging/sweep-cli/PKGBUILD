@@ -18,7 +18,7 @@
 # and would leave `aarch64` with nothing, because the release job builds x86_64
 # only.
 pkgname=sweep-cli
-pkgver=0.1.2
+pkgver=0.1.3
 pkgrel=1
 pkgdesc='Terminal cleanup and maintenance for Arch Linux'
 arch=('x86_64' 'aarch64')
@@ -29,7 +29,7 @@ makedepends=('cargo' 'rust')
 provides=('sweep-cli' 'sweep')
 conflicts=('sweep-cli-git')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/V$pkgver.tar.gz")
-sha256sums=('4b01e2723cce618ada61b0ac08936fe935fa82c28f3307df37adc640913cdf6d')
+sha256sums=('19e886831dbeff507d9bf202fd8ba0dde4745120ecc974c2d2d00883ba88986b')
 
 # GitHub names the archive's root directory `<repo>-<tag without the V>`, so it
 # is `sweep-0.1.2` and not `sweep-cli-0.1.2`. Reading it from `$pkgname` would

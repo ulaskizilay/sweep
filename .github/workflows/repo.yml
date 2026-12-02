@@ -40,8 +40,6 @@ jobs:
         run: pacman -Syu --noconfirm --needed base-devel git gnupg rust cargo
 
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       # `makepkg` refuses to run as root and the checkout belongs to root, so the
       # build runs as an unprivileged user. The signing key stays in root's
@@ -185,8 +183,6 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       # `GITHUB_TOKEN` pushes do not trigger `pages.yml`, so the same workflow
       # deploys the branch it just wrote.
