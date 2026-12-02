@@ -30,9 +30,11 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
+  overflow-x: clip;
   background-color: var(--bg);
   background-image:
     radial-gradient(ellipse 80% 50% at 75% -10%, rgba(57, 197, 207, 0.12), transparent),
@@ -63,6 +65,7 @@ code {
   padding: 2px 6px;
   border-radius: 5px;
   border: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 
 .container {
@@ -124,6 +127,54 @@ code {
   text-decoration: none;
 }
 
+.nav-toggle {
+  display: none;
+}
+
+.nav-toggle-bars,
+.nav-toggle-bars::before,
+.nav-toggle-bars::after {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform var(--transition), opacity var(--transition);
+}
+
+.nav-toggle-bars {
+  position: relative;
+}
+
+.nav-toggle-bars::before,
+.nav-toggle-bars::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+
+.nav-toggle-bars::before {
+  top: -6px;
+}
+
+.nav-toggle-bars::after {
+  top: 6px;
+}
+
+.site-header.nav-open .nav-toggle-bars {
+  background: transparent;
+}
+
+.site-header.nav-open .nav-toggle-bars::before {
+  top: 0;
+  transform: rotate(45deg);
+}
+
+.site-header.nav-open .nav-toggle-bars::after {
+  top: 0;
+  transform: rotate(-45deg);
+}
+
 /* Layout & Grid System */
 .section {
   padding: 72px 0;
@@ -175,6 +226,7 @@ code {
 .card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   height: 100%;
   background: rgba(13, 17, 23, 0.9);
   border: 1px solid var(--border);
@@ -224,10 +276,16 @@ code {
   align-items: center;
 }
 
+.hero-grid > * {
+  min-width: 0;
+}
+
 .badge {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   font-family: var(--font-mono);
   font-size: 0.78rem;
   color: var(--accent);
@@ -420,6 +478,8 @@ code {
 
 .code-block {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -428,6 +488,8 @@ code {
 }
 
 .code-block pre {
+  min-width: 0;
+  max-width: 100%;
   padding: 16px 68px 16px 16px;
   overflow-x: auto;
   font-family: var(--font-mono);
@@ -520,17 +582,62 @@ code {
   }
 
   .nav {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 12px 0;
-    gap: 10px;
+    min-height: 60px;
+  }
+
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color var(--transition), background var(--transition);
+  }
+
+  .nav-toggle:hover {
+    border-color: var(--border-hover);
+    background: var(--surface-alt);
+  }
+
+  .nav-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: rgba(7, 11, 16, 0.96);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 18px 18px;
+    box-shadow: 0 18px 36px rgba(0, 0, 0, 0.45);
+  }
+
+  .site-header.nav-open .nav-menu {
+    display: block;
   }
 
   .nav-links {
-    width: 100%;
-    overflow-x: auto;
-    gap: 16px;
-    padding-bottom: 4px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .nav-links a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    font-size: 0.98rem;
+  }
+
+  .nav-links a:hover {
+    background: var(--surface-alt);
   }
 
   .hero,
@@ -543,6 +650,27 @@ code {
     grid-template-columns: 1fr;
   }
 
+  .card {
+    padding: 18px;
+  }
+
+  .hero-visual,
+  .preview-frame {
+    padding: 14px;
+  }
+
+  .tab-btn {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+  }
+
+  .code-block pre {
+    padding: 14px 62px 14px 14px;
+    font-size: 0.8rem;
+  }
+
   .actions .btn {
     width: 100%;
   }
@@ -553,5 +681,17 @@ code {
 
   .metric-value {
     font-size: 1.15rem;
+  }
+
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 420px) {
+  .metrics {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
 }
