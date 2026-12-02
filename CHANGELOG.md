@@ -9,12 +9,27 @@ test gate, so no archive exists for it. `V0.1.1` is the first published release.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-03
+
 ### Added
 
 - A signed pacman repository at
   `https://ulaskizilay.github.io/sweep/repo/$arch`, so `pacman -S sweep-cli`
   works while AUR registration is closed
   (`docs/adr/0007-imzali-pacman-deposu-github-pages.md`).
+- `sweep __manpage --out-dir` to generate all visible command man pages in one
+  invocation, removing the duplicated command lists from `release.yml` and both
+  `PKGBUILD` files.
+
+### Changed
+
+- Split `crates/sweep-cli/src/pipeline.rs` into focused submodules (`mod.rs`,
+  `build.rs`, `execute.rs`, `render.rs`, `tests.rs`).
+
+### Fixed
+
+- Isolated `consent::ask` terminal detection so unit tests pass
+  deterministically under pseudo-terminals as well as pipes.
 
 ## [0.1.2] - 2026-11-17
 
