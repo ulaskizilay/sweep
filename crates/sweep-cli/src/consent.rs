@@ -13,7 +13,7 @@
 //! The prompt goes to stderr and the answer comes from stdin, so `sweep clean
 //! --dry-run > plan.txt` still shows the question on the terminal.
 
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Consent {
@@ -27,21 +27,36 @@ pub enum Consent {
 /// `what` completes the sentence "refusing to ___ without confirmation" and is
 /// what the user reads when there is nobody to ask.
 pub fn ask(prompt: &str, what: &str, yes: bool) -> Consent {
+    let stdin = io::stdin();
+    let is_terminal = stdin.is_terminal();
+    let mut input = stdin.lock();
+    let mut output = io::stderr();
+    ask_with(prompt, what, yes, is_terminal, &mut input, &mut output)
+}
+
+fn ask_with(
+    prompt: &str,
+    what: &str,
+    yes: bool,
+    is_terminal: bool,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> Consent {
     if yes {
         return Consent::Granted;
     }
-    if !io::stdin().is_terminal() {
+    if !is_terminal {
         return Consent::Declined(format!(
             "refusing to {what} without confirmation: stdin is not a terminal. \
              Re-run with --yes if that is what you meant; nothing was changed."
         ));
     }
 
-    eprint!("{prompt} [y/N] ");
-    let _ = io::stderr().flush();
+    let _ = write!(output, "{prompt} [y/N] ");
+    let _ = output.flush();
 
     let mut answer = String::new();
-    match io::stdin().read_line(&mut answer) {
+    match input.read_line(&mut answer) {
         // EOF on a terminal: the user closed the prompt, which is a no.
         Ok(0) => Consent::Declined("no answer on stdin; nothing was changed".to_string()),
         Ok(_) => match answer.trim().to_ascii_lowercase().as_str() {
@@ -60,17 +75,37 @@ pub fn ask(prompt: &str, what: &str, yes: bool) -> Consent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     #[test]
     fn yes_is_a_consent_without_a_terminal() {
-        assert_eq!(ask("Continue?", "remove 3 items", true), Consent::Granted);
+        let mut input = Cursor::new(Vec::<u8>::new());
+        let mut output = Vec::new();
+        assert_eq!(
+            ask_with(
+                "Continue?",
+                "remove 3 items",
+                true,
+                false,
+                &mut input,
+                &mut output
+            ),
+            Consent::Granted
+        );
     }
 
     #[test]
     fn a_pipe_is_declined_even_when_it_holds_a_yes() {
-        // The test process itself runs without a terminal on stdin, which is
-        // exactly the case this refusal exists for.
-        match ask("Continue?", "remove 3 items", false) {
+        let mut input = Cursor::new(b"yes\n");
+        let mut output = Vec::new();
+        match ask_with(
+            "Continue?",
+            "remove 3 items",
+            false,
+            false,
+            &mut input,
+            &mut output,
+        ) {
             Consent::Declined(text) => {
                 assert!(text.contains("nothing was changed"), "{text}");
                 assert!(
@@ -80,5 +115,49 @@ mod tests {
             }
             Consent::Granted => panic!("a pipe must never answer a prompt"),
         }
+        assert!(
+            output.is_empty(),
+            "a non-terminal run does not print a prompt"
+        );
+    }
+
+    #[test]
+    fn terminal_yes_grants_and_no_or_eof_declines() {
+        let mut out = Vec::new();
+        assert_eq!(
+            ask_with(
+                "Continue?",
+                "remove 3 items",
+                false,
+                true,
+                &mut Cursor::new(b"y\n"),
+                &mut out
+            ),
+            Consent::Granted
+        );
+        assert!(String::from_utf8_lossy(&out).contains("Continue? [y/N] "));
+
+        assert!(matches!(
+            ask_with(
+                "Continue?",
+                "remove 3 items",
+                false,
+                true,
+                &mut Cursor::new(b"n\n"),
+                &mut Vec::new()
+            ),
+            Consent::Declined(_)
+        ));
+        assert!(matches!(
+            ask_with(
+                "Continue?",
+                "remove 3 items",
+                false,
+                true,
+                &mut Cursor::new(b""),
+                &mut Vec::new()
+            ),
+            Consent::Declined(_)
+        ));
     }
 }
