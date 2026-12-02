@@ -13,6 +13,7 @@
 //! package manager already knows how to own.
 
 use std::io::Write;
+use std::path::Path;
 use std::process::ExitCode;
 
 use clap::{Command, CommandFactory};
@@ -129,12 +130,16 @@ fn render(command: &Command, title: &str) -> std::io::Result<Vec<u8>> {
     Ok(page)
 }
 
-/// Writes the page for the command at `path`, `sweep.1` for an empty path.
+/// Writes the page for the command at `path` to stdout, or every visible
+/// command's page into `out_dir` (`<name>.1`).
 ///
 /// Roff is generated rather than hand-written so a new flag cannot be
 /// documented in one place and missing from the other.
-pub fn manpage(path: &[String]) -> ExitCode {
+pub fn manpage(out_dir: Option<&Path>, path: &[String]) -> ExitCode {
     let root = public_command();
+    if let Some(dir) = out_dir {
+        return write_all_manpages(&root, dir);
+    }
     let Some(command) = find(&root, path) else {
         eprintln!(
             "sweep __manpage: `{}` is not a command of sweep",
@@ -156,6 +161,34 @@ pub fn manpage(path: &[String]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn write_all_manpages(root: &Command, dir: &Path) -> ExitCode {
+    if let Err(error) = std::fs::create_dir_all(dir) {
+        eprintln!("sweep __manpage: cannot create {}: {error}", dir.display());
+        return ExitCode::FAILURE;
+    }
+
+    fn walk(command: &Command, path: &mut Vec<String>, dir: &Path) -> std::io::Result<()> {
+        let title = title_for(path);
+        let page = render(command, &title)?;
+        std::fs::write(dir.join(format!("{title}.1")), page)?;
+        for sub in command.get_subcommands().filter(|sub| !sub.is_hide_set()) {
+            path.push(sub.get_name().to_string());
+            walk(sub, path, dir)?;
+            path.pop();
+        }
+        Ok(())
+    }
+
+    if let Err(error) = walk(root, &mut Vec::new(), dir) {
+        eprintln!(
+            "sweep __manpage: cannot write pages to {}: {error}",
+            dir.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
 }
 
 #[cfg(test)]

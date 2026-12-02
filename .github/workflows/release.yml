@@ -81,27 +81,8 @@ jobs:
           ./target/release/sweep completions fish \
             > "dist/$name/share/fish/vendor_completions.d/sweep.fish"
 
-          # One page per command, the same list the PKGBUILD installs.
-          page() {
-            local out=$1
-            shift
-            ./target/release/sweep __manpage "$@" > "dist/$name/share/man/man1/$out.1"
-          }
-          page sweep
-          page sweep-doctor doctor
-          page sweep-rules rules
-          page sweep-rules-list rules list
-          page sweep-rules-verify rules verify
-          page sweep-clean clean
-          page sweep-status status
-          page sweep-purge purge
-          page sweep-installer installer
-          page sweep-uninstall uninstall
-          page sweep-optimize optimize
-          page sweep-history history
-          page sweep-analyze analyze
-          page sweep-aur aur
-          page sweep-completions completions
+          # One page per command, generated directly from the clap tree.
+          ./target/release/sweep __manpage --out-dir "dist/$name/share/man/man1"
 
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           rm -rf "dist/$name"

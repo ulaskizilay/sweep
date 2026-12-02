@@ -208,6 +208,10 @@ enum Command {
     /// No argument is `sweep.1`; `rules list` is `sweep-rules-list.1`.
     #[command(name = "__manpage", hide = true)]
     Manpage {
+        /// Write every visible command's man page into DIR (`<name>.1`).
+        #[arg(long, value_name = "DIR", conflicts_with = "command")]
+        out_dir: Option<std::path::PathBuf>,
+
         #[arg(value_name = "COMMAND", num_args = 0..)]
         command: Vec<String>,
     },
@@ -340,7 +344,7 @@ fn main() -> ExitCode {
             false,
         ),
         Command::Completions { shell } => packaging::completions(shell),
-        Command::Manpage { command } => packaging::manpage(&command),
+        Command::Manpage { out_dir, command } => packaging::manpage(out_dir.as_deref(), &command),
         Command::Apply => unreachable!("handled before the root refusal"),
     }
 }

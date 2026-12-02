@@ -72,22 +72,6 @@ fn subcommands(path: &[&str]) -> Vec<String> {
     seen
 }
 
-/// `man_page sweep-clean clean` and `page sweep-clean clean` name a command path.
-fn listed_commands(path: &Path, prefix: &str) -> Vec<String> {
-    let text = std::fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("{} is readable: {error}", path.display()));
-    text.lines()
-        .filter_map(|line| line.trim().strip_prefix(prefix))
-        .map(|rest| {
-            let mut words = rest.split_whitespace();
-            // The page name is first, then the command path.
-            words.next();
-            words.collect::<Vec<_>>().join(" ")
-        })
-        .filter(|path| !path.is_empty())
-        .collect()
-}
-
 /// Every `packaging/<name>/PKGBUILD`, sorted, found by walking the directory.
 ///
 /// Naming the files here would mean a new package is checked only after someone
@@ -125,19 +109,37 @@ fn every_package_installs_a_man_page_for_every_command() {
     let commands = commands();
 
     for path in pkgbuilds(&root) {
-        let pkgbuild = listed_commands(&path, "man_page ");
-        for command in &commands {
-            assert!(
-                pkgbuild.contains(command),
-                "`{command}` has no man_page line in {}, so `man sweep-{command}` is a dead end",
-                path.display()
-            );
-        }
-        assert_eq!(
-            pkgbuild.len(),
-            commands.len(),
-            "{} installs a page for a command that does not exist: {pkgbuild:?} vs {commands:?}",
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{} is readable: {error}", path.display()));
+        let build = shell_function(&text, "build");
+        assert!(
+            build.contains("__manpage --out-dir gen/man"),
+            "{} must generate all man pages via `__manpage --out-dir gen/man`",
             path.display()
+        );
+    }
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let output = Command::new(env!("CARGO_BIN_EXE_sweep"))
+        .arg("__manpage")
+        .arg("--out-dir")
+        .arg(temp.path())
+        .output()
+        .expect("spawn sweep __manpage --out-dir");
+    assert!(
+        output.status.success(),
+        "__manpage --out-dir must succeed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        temp.path().join("sweep.1").is_file(),
+        "root man page sweep.1 must be generated"
+    );
+    for command in &commands {
+        let filename = format!("sweep-{}.1", command.replace(' ', "-"));
+        assert!(
+            temp.path().join(&filename).is_file(),
+            "`{command}` has no generated man page {filename}"
         );
     }
 }
@@ -145,16 +147,12 @@ fn every_package_installs_a_man_page_for_every_command() {
 #[test]
 fn the_release_archive_carries_the_same_pages_as_every_package() {
     let root = repo_root();
-    let release = listed_commands(&root.join(".github/workflows/release.yml"), "page ");
-    for path in pkgbuilds(&root) {
-        let pkgbuild = listed_commands(&path, "man_page ");
-        assert_eq!(
-            release,
-            pkgbuild,
-            "the release workflow and {} must install the same man pages",
-            path.display()
-        );
-    }
+    let release = std::fs::read_to_string(root.join(".github/workflows/release.yml"))
+        .expect("release.yml is readable");
+    assert!(
+        release.contains("__manpage --out-dir"),
+        "release.yml must generate all man pages via `__manpage --out-dir`"
+    );
 }
 
 #[test]
