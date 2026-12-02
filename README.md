@@ -221,6 +221,34 @@ Protect specific paths or patterns permanently in `~/.config/sweep/ignore`:
 
 ## Install
 
+### Arch Linux (signed repository)
+
+`pacman` can install and upgrade `sweep-cli` from a repository whose database and
+packages are signed. Import the key once and mark it trusted locally; that local
+signature is what replaces the Arch master keys for a third-party repository:
+
+```bash
+curl -fsSL https://ulaskizilay.github.io/sweep/repo/sweep.gpg -o sweep.gpg
+sudo pacman-key --add sweep.gpg
+sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons sweep.gpg | awk -F: '/^fpr:/{print $10; exit}')"
+```
+
+Add the repository to `/etc/pacman.conf`:
+
+```ini
+[sweep]
+SigLevel = Required DatabaseOptional
+Server = https://ulaskizilay.github.io/sweep/repo/$arch
+```
+
+```bash
+sudo pacman -Syu sweep-cli
+```
+
+The repository is built from the released tag's PKGBUILD and currently serves
+`x86_64`; on `aarch64` use the PKGBUILD below. AUR registration is closed
+(December 2026), so this is the Arch channel until it reopens.
+
 ### Release Archive (x86_64 / aarch64)
 
 ```bash

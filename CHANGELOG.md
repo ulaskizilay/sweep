@@ -9,6 +9,13 @@ test gate, so no archive exists for it. `V0.1.1` is the first published release.
 
 ## [Unreleased]
 
+### Added
+
+- A signed pacman repository at
+  `https://ulaskizilay.github.io/sweep/repo/$arch`, so `pacman -S sweep-cli`
+  works while AUR registration is closed
+  (`docs/adr/0007-imzali-pacman-deposu-github-pages.md`).
+
 ## [0.1.2] - 2026-11-17
 
 ### Added

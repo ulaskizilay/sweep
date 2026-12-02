@@ -411,6 +411,13 @@ code {
   margin-bottom: 14px;
 }
 
+.install-note {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
 .code-block {
   position: relative;
   background: var(--bg);

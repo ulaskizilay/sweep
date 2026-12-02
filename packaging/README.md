@@ -153,11 +153,88 @@ tar -C dist -czf sweep-<version>-x86_64-linux.tar.gz sweep-<version>-x86_64-linu
 sha256sum ./*.tar.gz > SHA256SUMS
 ```
 
+## Signed pacman repository
+
+The released `sweep-cli` package is also published to a pacman repository on
+GitHub Pages, so `pacman -S sweep-cli` works while AUR registration is closed
+(`docs/adr/0007-imzali-pacman-deposu-github-pages.md`):
+
+```ini
+[sweep]
+SigLevel = Required DatabaseOptional
+Server = https://ulaskizilay.github.io/sweep/repo/$arch
+```
+
+`.github/workflows/repo.yml` runs on a `V*` tag, builds the tag's PKGBUILD in an
+`archlinux:latest` container, signs the package and the database, appends them
+to the `repo` branch, and deploys Pages. The branch is appended to rather than
+rebuilt, so an older version stays downloadable for a downgrade. Packages are
+about 1.5 MB each; Pages allows 1 GB per site.
+
+The repository currently holds `x86_64` only, because that is the architecture
+the job builds. `aarch64` is still served by the PKGBUILD.
+
+### The signing key
+
+The key is dedicated to package signing and is not the key that signs commits.
+Create it once, keep the private half out of the repository, and store the
+revocation certificate offline:
+
+```bash
+export GNUPGHOME="$(mktemp -d)"
+gpg --quick-generate-key "sweep package repository <ulaskizilay@users.noreply.github.com>" ed25519 sign 2y
+fpr="$(gpg --with-colons --list-keys | awk -F: '/^fpr:/{print $10; exit}')"
+gpg --armor --export "$fpr" > sweep.gpg
+gpg --armor --export-secret-keys "$fpr" > sweep-secret.asc
+gpg --output revoke.asc --gen-revoke "$fpr"
+```
+
+Then put the private half and its passphrase in the repository's secrets and
+delete the local export:
+
+```bash
+gh secret set REPO_GPG_PRIVATE_KEY < sweep-secret.asc
+gh secret set REPO_GPG_PASSPHRASE     # prompts for the passphrase
+shred -u sweep-secret.asc
+```
+
+The workflow signs with `gpg --detach-sign --pinentry-mode loopback
+--passphrase-file`, not with `makepkg --sign` or `repo-add --sign`: those two
+ask gpg-agent for the passphrase, and the agent has no tty on a runner.
+
+Rotating the key means generating a new one, replacing both secrets, publishing
+the new `sweep.gpg`, and telling users to repeat the two `pacman-key` commands.
+Packages already installed are unaffected; the old key can stay in user
+keyrings for as long as old packages are downloadable. If the key leaks, revoke
+it with `revoke.asc`, publish the new key, and say so in the release notes.
+
+If the workflow fails, the same steps run by hand:
+
+```bash
+cd packaging/sweep-cli
+makepkg -f
+for pkg in sweep-cli-*.pkg.tar.zst; do gpg --detach-sign "$pkg"; done
+git clone -b repo https://github.com/ulaskizilay/sweep.git /tmp/sweep-repo
+cp sweep-cli-*.pkg.tar.zst* /tmp/sweep-repo/x86_64/
+cd /tmp/sweep-repo/x86_64
+repo-add sweep.db.tar.gz sweep-cli-*.pkg.tar.zst
+gpg --detach-sign --output sweep.db.sig sweep.db.tar.gz
+cp --remove-destination sweep.db.tar.gz sweep.db
+cp --remove-destination sweep.files.tar.gz sweep.files
+gpg --armor --export <fingerprint> > ../sweep.gpg
+git add -A && git commit -m "repo: sweep-cli <version>" && git push origin repo
+```
+
 ## Publishing to the AUR
 
 Both `sweep-cli` (pinned tag tarball with verified SHA-256) and `sweep-cli-git`
-(`main` git source with `sha256sums = SKIP`) are ready for the AUR now that the
+(`main` git source with `sha256sums = SKIP`) are ready for the AUR: the
 repository is public and anonymous fetches succeed.
+
+AUR registration has been closed since 2 December 2026 while automated account
+creation is dealt with, and there is no manual queue. Until it reopens the signed
+repository above is the Arch channel; nothing in these PKGBUILDs changes when it
+does.
 
 Before pushing either package to `ssh://aur@aur.archlinux.org/<pkg>.git`:
 

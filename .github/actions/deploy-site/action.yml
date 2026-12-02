@@ -1,0 +1,39 @@
+# One definition of "publish the site", used by both `pages.yml` (a change under
+# `site/`) and `repo.yml` (a new signed package). Two copies would drift: the day
+# one of them forgot `_site/repo`, the package repository would disappear from
+# Pages while every check still passed.
+name: Deploy site and package repository
+description: Assembles site/ and the signed pacman repository, then deploys Pages.
+
+outputs:
+  page_url:
+    description: The deployed site's URL
+    value: ${{ steps.deployment.outputs.page_url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Assemble site bundle
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p _site
+        cp -r site/* _site/
+
+        # Packages are build output and live on their own branch, so `main`
+        # stays a source tree. Before the first release there is no such branch
+        # and the site still deploys.
+        if git ls-remote --exit-code --heads origin repo >/dev/null 2>&1; then
+          git fetch --depth=1 origin repo
+          mkdir -p _site/repo
+          git archive FETCH_HEAD | tar -x -C _site/repo
+        fi
+
+    - uses: actions/configure-pages@v5
+
+    - uses: actions/upload-pages-artifact@v3
+      with:
+        path: _site
+
+    - id: deployment
+      uses: actions/deploy-pages@v4
