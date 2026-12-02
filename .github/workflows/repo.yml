@@ -11,6 +11,11 @@ on:
   push:
     tags: ["V*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. V0.1.2)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -35,6 +40,8 @@ jobs:
         run: pacman -Syu --noconfirm --needed base-devel git gnupg rust cargo
 
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       # `makepkg` refuses to run as root and the checkout belongs to root, so the
       # build runs as an unprivileged user. The signing key stays in root's
@@ -59,16 +66,27 @@ jobs:
       # the recipe that gets signed. A tag whose PKGBUILD still says 0.1.2 would
       # publish a package named after the previous release.
       - name: The tag and the PKGBUILD agree
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          case "$GITHUB_REF" in
-            refs/tags/V*) ;;
-            *) echo "this job publishes a tag, not $GITHUB_REF"; exit 1 ;;
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            tag_name="$INPUT_TAG"
+          else
+            case "$GITHUB_REF" in
+              refs/tags/V*) ;;
+              *) echo "this job publishes a tag, not $GITHUB_REF"; exit 1 ;;
+            esac
+            tag_name="$GITHUB_REF_NAME"
+          fi
+          case "$tag_name" in
+            V*) ;;
+            *) echo "tag must start with V (got $tag_name)"; exit 1 ;;
           esac
-          tag="${GITHUB_REF_NAME#V}"
+          tag="${tag_name#V}"
           pkgver="$(bash -c 'source packaging/sweep-cli/PKGBUILD; printf %s "$pkgver"')"
           if [ "$tag" != "$pkgver" ]; then
-            echo "tag $GITHUB_REF_NAME says $tag, the PKGBUILD says $pkgver"
+            echo "tag $tag_name says $tag, the PKGBUILD says $pkgver"
             echo "bump pkgver and its sha256sums before tagging"
             exit 1
           fi
@@ -99,6 +117,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO_GPG_PASSPHRASE: ${{ secrets.REPO_GPG_PASSPHRASE }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
@@ -142,13 +161,18 @@ jobs:
           key="$(gpg --with-colons --list-secret-keys | awk -F: '/^fpr:/{print $10; exit}')"
           gpg --armor --export "$key" > "$out/sweep.gpg"
 
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            tag_name="$INPUT_TAG"
+          else
+            tag_name="$GITHUB_REF_NAME"
+          fi
           git -C "$out" config user.name "github-actions[bot]"
           git -C "$out" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C "$out" add -A
           if git -C "$out" diff --cached --quiet; then
-            echo "the repository already holds $GITHUB_REF_NAME"
+            echo "the repository already holds $tag_name"
           else
-            git -C "$out" commit --quiet -m "repo: sweep-cli ${GITHUB_REF_NAME#V}"
+            git -C "$out" commit --quiet -m "repo: sweep-cli ${tag_name#V}"
             git -c "http.extraheader=$auth" -C "$out" push --quiet origin repo
           fi
 
@@ -161,6 +185,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       # `GITHUB_TOKEN` pushes do not trigger `pages.yml`, so the same workflow
       # deploys the branch it just wrote.
