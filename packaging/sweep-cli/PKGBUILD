@@ -62,31 +62,8 @@ build() {
   target/release/sweep completions fish \
     > gen/fish/sweep.fish
 
-  # One page per command: the top page names its subcommands as
-  # `sweep-clean(1)`, and a name without a page behind it is a dead end for
-  # anyone who typed `man sweep-clean`. Adding a command means adding a line
-  # here; `__manpage <name>` refuses a name that is not a command.
-  man_page() {
-    local page=$1
-    shift
-    target/release/sweep __manpage "$@" > "gen/man/$page.1"
-  }
-
-  man_page sweep
-  man_page sweep-doctor doctor
-  man_page sweep-rules rules
-  man_page sweep-rules-list rules list
-  man_page sweep-rules-verify rules verify
-  man_page sweep-clean clean
-  man_page sweep-status status
-  man_page sweep-purge purge
-  man_page sweep-installer installer
-  man_page sweep-uninstall uninstall
-  man_page sweep-optimize optimize
-  man_page sweep-history history
-  man_page sweep-analyze analyze
-  man_page sweep-aur aur
-  man_page sweep-completions completions
+  # One page per command, generated directly from the clap tree.
+  target/release/sweep __manpage --out-dir gen/man
 }
 
 check() {
