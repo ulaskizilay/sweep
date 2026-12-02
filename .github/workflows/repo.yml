@@ -128,6 +128,7 @@ jobs:
             git -c "http.extraheader=$auth" clone --quiet --depth=1 --branch repo "$remote" "$out"
           else
             git init --quiet "$out"
+            git -C "$out" remote add origin "$remote"
             git -C "$out" checkout --quiet -b repo
           fi
 
