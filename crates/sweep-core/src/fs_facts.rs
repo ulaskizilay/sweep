@@ -366,7 +366,10 @@ pub fn unescape(field: &str) -> String {
     while index < bytes.len() {
         if bytes[index] == b'\\' && index + 3 < bytes.len() {
             let digits = &bytes[index + 1..index + 4];
-            if digits.iter().all(|digit| (b'0'..=b'7').contains(digit)) {
+            if (b'0'..=b'3').contains(&digits[0])
+                && (b'0'..=b'7').contains(&digits[1])
+                && (b'0'..=b'7').contains(&digits[2])
+            {
                 let value = (digits[0] - b'0') * 64 + (digits[1] - b'0') * 8 + (digits[2] - b'0');
                 out.push(value);
                 index += 4;
@@ -466,5 +469,12 @@ mod tests {
     fn unknown_path_without_a_mount_is_none() {
         let table = MountTable::default();
         assert!(table.facts(Path::new("/home/u")).is_none());
+    }
+
+    #[test]
+    fn out_of_range_octal_escape_does_not_overflow() {
+        assert_eq!(unescape("'\\4000zz"), "'\\4000zz");
+        assert_eq!(unescape("\\777"), "\\777");
+        assert_eq!(unescape("\\377"), "\u{FFFD}");
     }
 }
