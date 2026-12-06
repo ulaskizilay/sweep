@@ -29,11 +29,11 @@ runs:
           git archive FETCH_HEAD | tar -x -C _site/repo
         fi
 
-    - uses: actions/configure-pages@v5
+    - uses: actions/configure-pages@v6
 
-    - uses: actions/upload-pages-artifact@v3
+    - uses: actions/upload-pages-artifact@v5
       with:
         path: _site
 
     - id: deployment
-      uses: actions/deploy-pages@v4
+      uses: actions/deploy-pages@v5

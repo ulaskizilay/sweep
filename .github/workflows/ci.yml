@@ -23,7 +23,7 @@ jobs:
       - name: Install base packages
         run: pacman -Sy --noconfirm --needed base-devel git rustup
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install stable with rustfmt and clippy
         env:
@@ -47,7 +47,7 @@ jobs:
     name: cargo deny
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
@@ -64,7 +64,7 @@ jobs:
       - name: Install base packages
         run: pacman -Sy --noconfirm --needed base-devel git rustup
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install stable into a shared location
         env:
@@ -113,7 +113,7 @@ jobs:
     name: test (btrfs)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Create a btrfs filesystem in a sparse file
         run: |
@@ -195,7 +195,7 @@ jobs:
           base-devel git rustup file qemu-user
           aarch64-linux-gnu-gcc aarch64-linux-gnu-glibc
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install stable and the target
         env:
@@ -245,7 +245,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           rustup toolchain install nightly --profile minimal
           rustup default nightly
@@ -274,7 +274,7 @@ jobs:
     name: docs links
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Every relative markdown link resolves
         run: python3 scripts/check_links.py
       - name: Maintainer scripts compile
