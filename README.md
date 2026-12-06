@@ -134,6 +134,7 @@ flowchart TB
 
     X --> X1[analyze: TUI explorer & --largest]
     X --> X2[uninstall: pacman -Rs + trash leftovers]
+    X --> X3[orphans: list & trash unowned caches]
 
     I --> I1[status: read-only health summary]
     I --> I2[doctor: mounts, CoW, capabilities]
@@ -152,6 +153,7 @@ flowchart TB
 | `sweep installer` | Remove downloaded `.pkg.tar.zst`, `.deb`, `.iso`, and `.AppImage` installers from `XDG_DOWNLOAD_DIR` |
 | `sweep analyze` | Interactive TUI disk explorer that moves selected entries to trash; `--largest N` lists top files for scripts |
 | `sweep uninstall [pkg]` | Package inventory, or `pacman -Rs` transaction preview and removal with exact-name leftover trashing |
+| `sweep orphans` | Inspect unowned cache directories and optionally move age-gated entries to the freedesktop trash (`--trash`, `--min-age`, `--dry-run`, `--json`) |
 | `sweep optimize` | Rebuild user-side fontconfig, application, and MIME indexes via their owning tools |
 | `sweep history` | Read back `~/.local/state/sweep/operations.jsonl` grouped by session (`--verbose`, `--json`) |
 | `sweep completions <shell>` | Print shell completions for `bash`, `zsh`, or `fish` |
