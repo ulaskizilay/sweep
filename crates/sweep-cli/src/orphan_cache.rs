@@ -42,7 +42,9 @@ const TOTAL_TIME: Duration = Duration::from_secs(4);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Candidate {
     pub name: String,
+    pub path: PathBuf,
     pub bytes: u64,
+    pub newest: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,7 +139,7 @@ pub(crate) fn scan(xdg: &Xdg, probe: &dyn FsProbe) -> Report {
                 continue;
             }
         }
-        if shared(&name) || bin_evidence(&name) {
+        if shared(&name) || bin_evidence(&name) || flatpak_evidence(&name, xdg) {
             continue;
         }
         let entries = desktops.get_or_insert_with(|| desktop_entries(xdg));
@@ -177,7 +179,9 @@ pub(crate) fn scan(xdg: &Xdg, probe: &dyn FsProbe) -> Report {
         }
         candidates.push(Candidate {
             name,
+            path,
             bytes: collected.bytes,
+            newest: collected.newest,
         });
     }
     candidates.sort_by(|left, right| {
@@ -225,6 +229,12 @@ fn shared(name: &str) -> bool {
 /// A command with the directory's name, for tools that ship no desktop file.
 fn bin_evidence(name: &str) -> bool {
     bin_evidence_in(name, std::env::var_os("PATH").as_deref())
+}
+
+/// An installed Flatpak application matching the cache directory name.
+fn flatpak_evidence(name: &str, xdg: &Xdg) -> bool {
+    xdg.data.join("flatpak/app").join(name).is_dir()
+        || Path::new("/var/lib/flatpak/app").join(name).is_dir()
 }
 
 fn bin_evidence_in(name: &str, path: Option<&OsStr>) -> bool {

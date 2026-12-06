@@ -372,7 +372,7 @@ fn orphan_cache_finding(xdg: &Xdg, probe: &dyn FsProbe) -> Finding {
                 label: "orphan cache",
                 state: State::Info,
                 value,
-                next: None,
+                next: Some("sweep orphans".to_string()),
                 unavailable: None,
             }
         }
