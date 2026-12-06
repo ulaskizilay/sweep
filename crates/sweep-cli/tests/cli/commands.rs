@@ -201,9 +201,10 @@ fn status_reports_a_cache_directory_nothing_names_without_offering_to_delete_it(
             .contains("GoneApp"),
         "the row names the largest directory: {row}"
     );
-    assert!(
-        row.get("next").is_none(),
-        "no command deletes orphan data, so there is no next step: {row}"
+    assert_eq!(
+        row.get("next").and_then(|v| v.as_str()),
+        Some("sweep orphans"),
+        "the row points to the orphans command: {row}"
     );
 
     // The row is read-only: nothing below HOME changes.
@@ -1368,4 +1369,60 @@ fn a_page_for_something_that_is_not_a_command_is_a_usage_error() {
         output.stderr
     );
     assert!(output.stdout.is_empty(), "{:?}", output.stdout);
+}
+
+#[test]
+fn orphans_lists_and_trashes_age_gated_candidates_safely() {
+    let temporary = home();
+    let old_dir = temporary.path().join(".cache/GoneOldApp");
+    let fresh_dir = temporary.path().join(".cache/GoneFreshApp");
+    std::fs::create_dir_all(&old_dir).expect("mkdir old");
+    std::fs::create_dir_all(&fresh_dir).expect("mkdir fresh");
+
+    let old_file = old_dir.join("data.bin");
+    let fresh_file = fresh_dir.join("data.bin");
+    std::fs::write(&old_file, vec![b'a'; 2 * 1024 * 1024]).expect("write old");
+    std::fs::write(&fresh_file, vec![b'b'; 2 * 1024 * 1024]).expect("write fresh");
+
+    let forty_days_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(40 * 86_400);
+    let old_times = std::fs::FileTimes::new().set_modified(forty_days_ago);
+    std::fs::File::options()
+        .write(true)
+        .open(&old_file)
+        .expect("open old")
+        .set_times(old_times)
+        .expect("set_times old");
+    std::fs::File::open(&old_dir)
+        .expect("open old dir")
+        .set_times(old_times)
+        .expect("set_times old dir");
+
+    let before = snapshot(temporary.path());
+    let preview = run_in(
+        temporary.path(),
+        &["--json", "orphans", "--trash", "--dry-run"],
+    );
+    assert_eq!(preview.code, Some(0), "stderr: {}", preview.stderr);
+    assert_eq!(before, snapshot(temporary.path()), "dry-run must not write");
+
+    let parsed: serde_json::Value = serde_json::from_str(&preview.stdout).expect("json preview");
+    let candidates = parsed["candidates"].as_array().expect("candidates");
+    assert_eq!(candidates.len(), 2, "both candidates listed: {parsed}");
+
+    let applied = run_in(temporary.path(), &["--json", "orphans", "--trash", "--yes"]);
+    assert_eq!(applied.code, Some(0), "stderr: {}", applied.stderr);
+    assert!(!old_dir.exists(), "old orphan moved to trash");
+    assert!(fresh_dir.exists(), "fresh orphan preserved by min-age");
+
+    let trash_files = temporary.path().join(".local/share/Trash/files");
+    assert!(
+        trash_files.join("GoneOldApp").exists(),
+        "present in Trash/files"
+    );
+
+    let oplog =
+        std::fs::read_to_string(temporary.path().join(".local/state/sweep/operations.jsonl"))
+            .expect("operations.jsonl written");
+    assert!(oplog.contains("\"cmd\":\"orphans\""), "oplog: {oplog}");
+    assert!(oplog.contains("\"action\":\"TRASHED\""), "oplog: {oplog}");
 }
