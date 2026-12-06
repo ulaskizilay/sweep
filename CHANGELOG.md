@@ -92,7 +92,8 @@ Every deletion goes through one validated plan and a single non-recursive
 `st_blocks`, and a copy-on-write filesystem says so instead of promising space
 back.
 
-[Unreleased]: https://github.com/ulaskizilay/sweep/compare/V0.1.2...main
+[Unreleased]: https://github.com/ulaskizilay/sweep/compare/V0.1.3...main
+[0.1.3]: https://github.com/ulaskizilay/sweep/compare/V0.1.2...V0.1.3
 [0.1.2]: https://github.com/ulaskizilay/sweep/compare/V0.1.1...V0.1.2
 [0.1.1]: https://github.com/ulaskizilay/sweep/compare/V0.1.0...V0.1.1
 [0.1.0]: https://github.com/ulaskizilay/sweep/releases/tag/V0.1.0

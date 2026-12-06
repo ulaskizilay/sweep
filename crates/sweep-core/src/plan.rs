@@ -42,6 +42,15 @@ impl std::fmt::Display for RuleIdError {
 impl std::error::Error for RuleIdError {}
 
 impl RuleId {
+    /// Validates and constructs a rule identifier.
+    ///
+    /// ```
+    /// use sweep_core::RuleId;
+    ///
+    /// let id = RuleId::new("dev.cargo.registry-cache").unwrap();
+    /// assert_eq!(id.as_str(), "dev.cargo.registry-cache");
+    /// assert!(RuleId::new("INVALID").is_err());
+    /// ```
     pub fn new(raw: impl Into<String>) -> Result<Self, RuleIdError> {
         let raw = raw.into();
         if raw.is_empty() {

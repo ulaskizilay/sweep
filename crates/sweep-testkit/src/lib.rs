@@ -28,6 +28,15 @@ pub struct FakeProbe {
 
 impl FakeProbe {
     /// `mounts_text` is `/proc/self/mountinfo` content.
+    ///
+    /// ```
+    /// use std::path::Path;
+    /// use sweep_core::probe::FsProbe;
+    /// use sweep_testkit::{FakeProbe, SAMPLE_MOUNTS};
+    ///
+    /// let probe = FakeProbe::new(SAMPLE_MOUNTS).file("/home/u/.cache/app/a.bin");
+    /// assert!(probe.symlink_metadata(Path::new("/home/u/.cache/app/a.bin")).is_ok());
+    /// ```
     pub fn new(mounts_text: &str) -> Self {
         Self {
             mounts: MountTable::parse(mounts_text),
