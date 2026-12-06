@@ -9,6 +9,28 @@ test gate, so no archive exists for it. `V0.1.1` is the first published release.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-06
+
+### Added
+
+- `sweep orphans` to inspect unowned cache directories with size and age, and
+  optionally move age-gated or chosen directories to the freedesktop trash via
+  `--trash` (`docs/adr/0008-yetim-onbellek-icin-cope-tasima-komutu.md`).
+- Read-only Flatpak application directory evidence in `orphan_cache`.
+- `fuzz_mountinfo` and `fuzz_privilege_request` fuzz targets plus workspace
+  doc-tests.
+
+### Changed
+
+- Extracted inline unit test modules into sibling `tests.rs` files across large
+  `sweep-core` and `sweep-cli` modules.
+- Updated `sweep status` `orphan.cache` finding to suggest `sweep orphans`.
+
+### Fixed
+
+- Rejected out-of-range octal escapes (`\400`..`\777`) in `fs_facts::unescape`
+  to prevent `u8` overflow panics.
+
 ## [0.1.3] - 2026-12-03
 
 ### Added
@@ -92,7 +114,8 @@ Every deletion goes through one validated plan and a single non-recursive
 `st_blocks`, and a copy-on-write filesystem says so instead of promising space
 back.
 
-[Unreleased]: https://github.com/ulaskizilay/sweep/compare/V0.1.3...main
+[Unreleased]: https://github.com/ulaskizilay/sweep/compare/V0.1.4...main
+[0.1.4]: https://github.com/ulaskizilay/sweep/compare/V0.1.3...V0.1.4
 [0.1.3]: https://github.com/ulaskizilay/sweep/compare/V0.1.2...V0.1.3
 [0.1.2]: https://github.com/ulaskizilay/sweep/compare/V0.1.1...V0.1.2
 [0.1.1]: https://github.com/ulaskizilay/sweep/compare/V0.1.0...V0.1.1
