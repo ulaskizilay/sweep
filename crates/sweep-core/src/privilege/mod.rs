@@ -623,6 +623,15 @@ fn encode_path(path: &Path) -> (String, String) {
     (display(path), hex(bytes))
 }
 
+/// Encodes raw path bytes as lowercase hex for stdin IPC.
+///
+/// ```
+/// use std::path::Path;
+/// use sweep_core::privilege::{decode_path, hex};
+///
+/// let encoded = hex(b"/var/cache/man");
+/// assert_eq!(decode_path(&encoded).as_deref(), Some(Path::new("/var/cache/man")));
+/// ```
 pub fn hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
