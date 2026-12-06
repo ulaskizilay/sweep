@@ -12,6 +12,7 @@ mod format;
 mod history;
 mod optimize;
 mod orphan_cache;
+mod orphans;
 mod packaging;
 mod pipeline;
 mod progress;
@@ -203,6 +204,29 @@ enum Command {
         shell: clap_complete::Shell,
     },
 
+    /// Inspect unowned cache directories and optionally move them to the trash.
+    Orphans {
+        /// Restrict to one or more candidate directory names.
+        #[arg(value_name = "NAME")]
+        names: Vec<String>,
+
+        /// Move eligible candidates (30+ days old by default, or named) to the trash.
+        #[arg(long)]
+        trash: bool,
+
+        /// Show what `--trash` would move without changing anything.
+        #[arg(long, conflicts_with = "yes")]
+        dry_run: bool,
+
+        /// Move without asking for confirmation. Required when stdin is not a terminal.
+        #[arg(long)]
+        yes: bool,
+
+        /// Minimum age in days since the newest file when `--trash` selects automatically.
+        #[arg(long, value_name = "DAYS", default_value_t = orphans::DEFAULT_MIN_AGE_DAYS)]
+        min_age: u64,
+    },
+
     /// Internal: print one man page, for the package build.
     ///
     /// No argument is `sweep.1`; `rules list` is `sweep-rules-list.1`.
@@ -344,6 +368,13 @@ fn main() -> ExitCode {
             false,
         ),
         Command::Completions { shell } => packaging::completions(shell),
+        Command::Orphans {
+            names,
+            trash,
+            dry_run,
+            yes,
+            min_age,
+        } => orphans::run(names, trash, dry_run, yes, min_age, cli.json),
         Command::Manpage { out_dir, command } => packaging::manpage(out_dir.as_deref(), &command),
         Command::Apply => unreachable!("handled before the root refusal"),
     }
