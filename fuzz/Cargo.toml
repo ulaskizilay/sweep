@@ -9,6 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+serde_json = "1"
 sweep-core = { path = "../crates/sweep-core" }
 sweep-testkit = { path = "../crates/sweep-testkit" }
 
@@ -27,5 +28,17 @@ doc = false
 [[bin]]
 name = "fuzz_oplog_escape"
 path = "fuzz_targets/fuzz_oplog_escape.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_mountinfo"
+path = "fuzz_targets/fuzz_mountinfo.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_privilege_request"
+path = "fuzz_targets/fuzz_privilege_request.rs"
 test = false
 doc = false

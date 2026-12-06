@@ -135,6 +135,16 @@ impl MountTable {
     /// Parses mountinfo text. Malformed lines are skipped, never fatal: a
     /// partially readable table still gives us the mounts we need, and an
     /// unknown path is refused later by the "unknown mount" rule.
+    ///
+    /// ```
+    /// use std::path::Path;
+    /// use sweep_core::fs_facts::{FsType, MountTable};
+    ///
+    /// let raw = "26 1 0:23 / / rw,relatime - ext4 /dev/sda1 rw\n";
+    /// let table = MountTable::parse(raw);
+    /// let mount = table.find(Path::new("/var/cache")).expect("root mount");
+    /// assert_eq!(mount.fstype, FsType::Ext4);
+    /// ```
     pub fn parse(raw: &str) -> Self {
         let mut mounts: Vec<MountInfo> = raw.lines().filter_map(parse_line).collect();
         // Longest mount point first, so the first match is the closest mount.
