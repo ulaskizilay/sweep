@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/ulaskizilay/sweep/actions/workflows/ci.yml/badge.svg)](https://github.com/ulaskizilay/sweep/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.82%2B-orange.svg)](rust-toolchain.toml)
+[![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](rust-toolchain.toml)
 [![Arch Linux](https://img.shields.io/badge/platform-Arch%20Linux-1793d1.svg)](#requirements)
 
 <br>
@@ -217,7 +217,7 @@ Protect specific paths or patterns permanently in `~/.config/sweep/ignore`:
 
 - **OS**: Arch Linux, or Linux with `/proc/self/mountinfo`
 - **Kernel**: Linux 5.6+ recommended for `openat2` (older kernels use a component-walk fallback with identical verdicts)
-- **Build**: Rust 1.82+ (when building from source)
+- **Build**: Rust 1.88+ for a locked Linux build. CI builds with 1.88.0 and runs the full test suite on stable.
 
 ---
 

@@ -650,12 +650,12 @@ fn nibble(value: u8) -> char {
 }
 
 pub fn decode_path(hex: &str) -> Option<PathBuf> {
-    if hex.len() % 2 != 0 {
+    let (pairs, remainder) = hex.as_bytes().as_chunks::<2>();
+    if !remainder.is_empty() {
         return None;
     }
-    let mut bytes = Vec::with_capacity(hex.len() / 2);
-    let raw = hex.as_bytes();
-    for pair in raw.chunks_exact(2) {
+    let mut bytes = Vec::with_capacity(pairs.len());
+    for pair in pairs {
         let high = high_nibble(pair[0])?;
         let low = high_nibble(pair[1])?;
         bytes.push((high << 4) | low);

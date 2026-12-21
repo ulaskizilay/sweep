@@ -15,6 +15,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  minimum-rust:
+    name: build (Rust 1.88.0)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - run: rustc +1.88.0 --version --verbose
+      - run: cargo +1.88.0 build --workspace --locked
+
   lint:
     name: fmt + clippy
     runs-on: ubuntu-latest
@@ -39,7 +48,7 @@ jobs:
           cargo --version
 
       - run: cargo fmt --all --check
-      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   # The plan gates M0 on "cargo deny temiz", so the check lives in CI rather
   # than in a README line nobody runs.
@@ -97,14 +106,18 @@ jobs:
         env:
           RUSTUP_HOME: /opt/rustup
           CARGO_HOME: /opt/cargo
-        run: su tester -c 'cargo test --workspace --all-targets'
+        run: |
+          rustc --version --verbose
+          uname -r
+          findmnt -T /tmp -o TARGET,FSTYPE,OPTIONS
+          su tester -c 'cargo test --workspace --all-targets --locked'
 
       - name: Longer property run
         env:
           RUSTUP_HOME: /opt/rustup
           CARGO_HOME: /opt/cargo
           PROPTEST_CASES: 2048
-        run: su tester -c 'cargo test --release -p sweep-core --test properties'
+        run: su tester -c 'cargo test --locked --release -p sweep-core --test properties'
 
   # The job that catches "green on ext4, wrong on btrfs". `TMPDIR` is pointed at
   # the btrfs mount so every tempdir-based test — the honest filesystem ones, not
@@ -143,8 +156,11 @@ jobs:
         env:
           TMPDIR: /mnt/btrfs/tmp
         run: |
-          cargo build --workspace
-          cargo test --workspace --all-targets
+          rustc --version --verbose
+          uname -r
+          findmnt -T "$TMPDIR" -o TARGET,FSTYPE,OPTIONS
+          cargo build --workspace --locked
+          cargo test --workspace --all-targets --locked
 
       - name: btrfs is measured, not assumed
         run: |
@@ -177,6 +193,57 @@ jobs:
         run: |
           sudo umount /mnt/btrfs || true
           rm -f /tmp/btrfs.img
+
+  filesystem:
+    name: cleanup (${{ matrix.filesystem }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        filesystem: [ext4, tmpfs]
+    env:
+      TEST_FS: ${{ matrix.filesystem }}
+      SWEEP_TEST_MOUNT: /mnt/sweep-ci
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+
+      - name: Mount the test filesystem
+        run: |
+          sudo mkdir -p "$SWEEP_TEST_MOUNT"
+          if [[ "$TEST_FS" == ext4 ]]; then
+            truncate -s 256M "$RUNNER_TEMP/sweep-ext4.img"
+            mkfs.ext4 -q -F "$RUNNER_TEMP/sweep-ext4.img"
+            sudo mount -o loop "$RUNNER_TEMP/sweep-ext4.img" "$SWEEP_TEST_MOUNT"
+          else
+            # Reproduce mount namespaces with a writable layer over a read-only one.
+            sudo mount -t tmpfs -o ro,size=64m tmpfs "$SWEEP_TEST_MOUNT"
+            sudo mount -t tmpfs -o rw,size=256m tmpfs "$SWEEP_TEST_MOUNT"
+          fi
+          sudo chown "$(id -u):$(id -g)" "$SWEEP_TEST_MOUNT"
+          mkdir "$SWEEP_TEST_MOUNT/tmp"
+
+      - name: Test cleanup against the mounted filesystem
+        run: |
+          export TMPDIR="$SWEEP_TEST_MOUNT/tmp"
+          rustc --version --verbose
+          uname -r
+          id -u
+          findmnt -T "$TMPDIR" -o TARGET,FSTYPE,OPTIONS
+          if [[ "$TEST_FS" == tmpfs ]]; then
+            # findmnt lists both layers. stat measures the visible directory.
+            test "$(stat -f -c %T "$TMPDIR")" = tmpfs
+          else
+            test "$(findmnt -T "$TMPDIR" -n -o FSTYPE)" = ext4
+          fi
+          cargo test --locked -p sweep --test cli
+
+      - name: Unmount
+        if: always()
+        run: |
+          while mountpoint -q "$SWEEP_TEST_MOUNT"; do
+            sudo umount "$SWEEP_TEST_MOUNT"
+          done
 
   # Both `packaging/*/PKGBUILD` files list aarch64, and until this job existed
   # every gate compiled x86_64 only, so the second architecture was a claim with
@@ -211,14 +278,14 @@ jobs:
         env:
           RUSTUP_HOME: /opt/rustup
           CARGO_HOME: /opt/cargo
-        run: cargo check --workspace --all-targets --target aarch64-unknown-linux-gnu
+        run: cargo check --workspace --all-targets --locked --target aarch64-unknown-linux-gnu
 
       - name: Cross-build the binary
         env:
           RUSTUP_HOME: /opt/rustup
           CARGO_HOME: /opt/cargo
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-        run: cargo build --workspace --target aarch64-unknown-linux-gnu
+        run: cargo build --workspace --locked --target aarch64-unknown-linux-gnu
 
       - name: The artifact really is an arm64 binary
         run: |
