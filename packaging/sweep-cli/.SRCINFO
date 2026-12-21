@@ -14,6 +14,6 @@ pkgbase = sweep-cli
 	provides = sweep
 	conflicts = sweep-cli-git
 	source = sweep-cli-0.1.5.tar.gz::https://github.com/ulaskizilay/sweep/archive/refs/tags/V0.1.5.tar.gz
-	sha256sums = 0000000000000000000000000000000000000000000000000000000000000000
+	sha256sums = 1c86040710b5e3fdbd2e1949eaca7689250836a965961b0791fa079ca42df0e5
 
 pkgname = sweep-cli

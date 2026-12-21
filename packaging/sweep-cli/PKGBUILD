@@ -29,8 +29,7 @@ makedepends=('cargo' 'rust')
 provides=('sweep-cli' 'sweep')
 conflicts=('sweep-cli-git')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/V$pkgver.tar.gz")
-# Refresh from the tag tarball after V0.1.5 exists. Until then, makepkg must refuse the source.
-sha256sums=('0000000000000000000000000000000000000000000000000000000000000000')
+sha256sums=('1c86040710b5e3fdbd2e1949eaca7689250836a965961b0791fa079ca42df0e5')
 
 # GitHub names the archive's root directory `<repo>-<tag without the V>`, so it
 # is `sweep-0.1.4` and not `sweep-cli-0.1.4`. Reading it from `$pkgname` would
