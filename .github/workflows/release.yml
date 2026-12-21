@@ -1,21 +1,14 @@
-# Publishes a release when a `V*` tag is pushed.
-#
-# The tag is the whole input. Everything else is derived: the version in the
-# binary, the archive name, the checksum file. A tag whose name disagrees with
-# the workspace version fails here rather than publishing a binary that calls
-# itself something else.
-#
-# This job has published once: `V0.1.1` at `d6e6175`, whose archive matched its
-# `SHA256SUMS` and printed `sweep 0.1.1`. The earlier `V0.1.0` tag reached "The
-# commit is green" and stopped there, because a property test symlinked into
-# `/usr/lib/firmware` and answered `not_found` on a runner without
-# `linux-firmware`; nothing was published. `packaging/README.md` keeps the manual
-# path for a run that fails here.
 name: Release
 
 on:
   push:
     tags: ["V*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version to rehearse from the selected ref (Vx.y.z)
+        required: true
+        type: string
 
 # `contents: write` is what creating a release needs, and nothing else is asked
 # for. The default token in this repository can push code; a release job does
@@ -25,13 +18,14 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   release:
     name: build and publish
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Toolchain
         run: |
@@ -42,29 +36,22 @@ jobs:
       # here is the only thing that checks it: the CI run for the same commit may
       # still be going, or may have been cancelled by a later push.
       - name: The commit is green
-        run: cargo test --workspace --all-targets
+        run: cargo test --workspace --all-targets --locked
 
       - name: Build
         run: cargo build --release --locked
 
-      # A tag that says V0.1.0 while the binary prints 0.2.0 publishes a lie, and
-      # the archive name is the only place anyone would notice.
-      - name: The tag and the binary agree
+      - name: Verify release versions
         run: |
-          tag="${GITHUB_REF_NAME#V}"
-          built="$(./target/release/sweep --version | awk '{print $2}')"
-          if [ "$tag" != "$built" ]; then
-            echo "tag $GITHUB_REF_NAME says $tag, the binary says $built"
-            echo "bump [workspace.package] version, or retag"
-            exit 1
-          fi
+          version="$(python3 scripts/release-version.py "$RELEASE_TAG")"
+          test "$(target/release/sweep --version)" = "sweep $version"
 
       # Man pages and completions come from the same `clap` definition the parser
       # uses, so they are generated here rather than kept as files that can drift.
       - name: Package
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#V}"
+          version="${RELEASE_TAG#V}"
           name="sweep-$version-x86_64-linux"
           mkdir -p "dist/$name/bin" "dist/$name/share/man/man1" \
             "dist/$name/share/bash-completion/completions" \
@@ -87,17 +74,51 @@ jobs:
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           rm -rf "dist/$name"
 
-      - name: Checksums
+      - name: Verify the packaged archive
         run: |
-          cd dist
-          sha256sum ./*.tar.gz > SHA256SUMS
-          cat SHA256SUMS
+          version="${RELEASE_TAG#V}"
+          name="sweep-$version-x86_64-linux"
+          (cd dist && sha256sum "$name.tar.gz" > SHA256SUMS && sha256sum -c SHA256SUMS)
+          tar -xzf "dist/$name.tar.gz" -C "$RUNNER_TEMP"
+          bash scripts/release-smoke.sh "$RUNNER_TEMP/$name/bin/sweep" "$version"
+
+      - name: Sign the verified archive checksums
+        env:
+          REPO_GPG_PRIVATE_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY }}
+          REPO_GPG_PASSPHRASE: ${{ secrets.REPO_GPG_PASSPHRASE }}
+        run: |
+          bash scripts/release-sign.sh packaging/sweep.gpg dist/SHA256SUMS
+          cp packaging/sweep.gpg dist/sweep.gpg
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Prepare release notes
+        run: |
+          version="${RELEASE_TAG#V}"
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v heading="## [$version]" '
+            index($0, heading " - ") == 1 { section = 1; next }
+            section && /^## / { exit }
+            section { print }
+          ' CHANGELOG.md > "$notes"
+          grep -q '^-' "$notes"
+          cat >> "$notes" <<'EOF'
+
+          ## Install and roll back
+
+          The Linux release archive and the signed pacman repository target x86_64.
+          The aarch64 PKGBUILD builds from source.
+
+          To roll back, install the previous release archive using its own checksum
+          instructions. For pacman, download the previous package and its detached
+          signature from the repository and run `sudo pacman -U /path/to/previous.pkg.tar.zst`.
+          See the [verification and rollback instructions](https://github.com/ulaskizilay/sweep/tree/main/packaging#signed-pacman-repository).
+          EOF
 
       - name: Publish
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes \
-            dist/*.tar.gz dist/SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md" \
+            dist/*.tar.gz dist/SHA256SUMS dist/SHA256SUMS.sig dist/sweep.gpg

@@ -260,14 +260,8 @@
           <article class="card install-card">
             <span class="card-tag">Release Archive</span>
             <h3>Download verified binary</h3>
-            <div class="code-block">
-              <button class="copy-btn" type="button" data-copy="release-cmd">Copy</button>
-              <pre id="release-cmd">gh release download -R ulaskizilay/sweep \
-  -p 'sweep-*-x86_64-linux.tar.gz' -p SHA256SUMS
-sha256sum -c SHA256SUMS
-tar -xzf sweep-*-x86_64-linux.tar.gz
-install -m755 sweep-*/bin/sweep ~/.local/bin/</pre>
-            </div>
+            <p>Verify the archive checksum and the release signature before installing.</p>
+            <p><a href="https://github.com/ulaskizilay/sweep#release-archive-x86_64">Archive download and verification</a></p>
           </article>
 
           <article class="card install-card">
@@ -276,9 +270,11 @@ install -m755 sweep-*/bin/sweep ~/.local/bin/</pre>
             <div class="code-block">
               <button class="copy-btn" type="button" data-copy="repo-cmd">Copy</button>
               <pre id="repo-cmd">curl -fsSL https://ulaskizilay.github.io/sweep/repo/sweep.gpg -o sweep.gpg
-sudo pacman-key --add sweep.gpg
-sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons sweep.gpg \
-  | awk -F: '/^fpr:/{print $10; exit}')"</pre>
+fingerprint=6CBFA74D2288EFF8F0B6F12B7AB5705ACF42C6B1
+test "$(gpg --show-keys --with-colons sweep.gpg \
+  | awk -F: '$1 == "pub" { p = 1 } $1 == "fpr" &amp;&amp; p { print $10; p = 0 }')" = "$fingerprint" &amp;&amp;
+  sudo pacman-key --add sweep.gpg &amp;&amp;
+  sudo pacman-key --lsign-key "$fingerprint"</pre>
             </div>
             <p class="install-note">
               Add the <code>[sweep]</code> block from the README to
