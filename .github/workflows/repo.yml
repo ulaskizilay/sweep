@@ -1,191 +1,162 @@
-# Builds the tag's `sweep-cli` PKGBUILD in an Arch container, signs the package
-# and the repository database, and publishes them to the `repo` branch that
-# Pages serves.
-#
-# The AUR is still the intended home. This exists because AUR registration was
-# closed on 2 December 2026 and `pacman -S sweep-cli` should not wait for it.
-# See `docs/adr/0007-imzali-pacman-deposu-github-pages.md`.
+# Run after the tag exists and its source checksum is committed in the recipe.
 name: Package repository
 
 on:
-  push:
-    tags: ["V*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and publish (e.g. V0.1.2)"
+        description: Stable release tag to package
         required: true
         type: string
+      publish:
+        description: Publish the verified package and deploy Pages
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
-# The same group as `pages.yml`. Two Pages deployments must not race, and a
-# cancelled deploy leaves the site on the previous version rather than half of
-# the new one.
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: build and sign
+  package:
+    name: build, sign and verify x86_64
     runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      PUBLISH: ${{ inputs.publish }}
+      ARCH_IMAGE: archlinux:latest
     steps:
-      - name: Toolchain
-        run: pacman -Syu --noconfirm --needed base-devel git gnupg rust cargo
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/checkout@v7
-
-      # `makepkg` refuses to run as root and the checkout belongs to root, so the
-      # build runs as an unprivileged user. The signing key stays in root's
-      # keyring: `makepkg` never needs it, and `gpg` never runs as a user that
-      # can rewrite the tree it is signing.
-      - name: Build user
+      - name: Verify tag and recipe versions
         run: |
-          useradd --create-home builder
-          chown -R builder:builder "$GITHUB_WORKSPACE"
+          if [[ "$PUBLISH" == true ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+          fi
+          [[ "$RELEASE_TAG" =~ ^V[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch --depth=1 origin "refs/tags/$RELEASE_TAG"
+          git show FETCH_HEAD:Cargo.toml > "$RUNNER_TEMP/tag-Cargo.toml"
+          python3 scripts/release-version.py "$RELEASE_TAG" --manifest "$RUNNER_TEMP/tag-Cargo.toml"
 
-      - name: Import the repository key
+      - name: Build package in Arch
+        run: |
+          mkdir "$RUNNER_TEMP/packages"
+          docker pull "$ARCH_IMAGE"
+          docker run --rm \
+            -v "$PWD/packaging/sweep-cli:/recipe:ro" \
+            -v "$RUNNER_TEMP/packages:/out" \
+            "$ARCH_IMAGE" bash -euc '
+              pacman -Syu --noconfirm --needed base-devel cargo rust
+              useradd --create-home builder
+              cp /recipe/{PKGBUILD,.SRCINFO} /home/builder/
+              chown -R builder:builder /home/builder
+              runuser -u builder -- bash -euc "
+                cd /home/builder
+                makepkg --printsrcinfo | diff -u .SRCINFO -
+                makepkg --noconfirm --cleanbuild
+              "
+              shopt -s nullglob
+              cp /home/builder/sweep-cli-[0-9]*-x86_64.pkg.tar.zst /out/
+              debug=( /home/builder/sweep-cli-debug-[0-9]*-x86_64.pkg.tar.zst )
+              if (( ${#debug[@]} )); then cp "${debug[@]}" /out/; fi
+            '
+
+      - name: Stage and sign the package and repository databases
         env:
           REPO_GPG_PRIVATE_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          printf '%s\n' "$REPO_GPG_PRIVATE_KEY" > "$RUNNER_TEMP/repo-key.asc"
-          chmod 600 "$RUNNER_TEMP/repo-key.asc"
-          gpg --batch --import "$RUNNER_TEMP/repo-key.asc"
-          rm -f "$RUNNER_TEMP/repo-key.asc"
-
-      # `release.yml` checks the tag against the binary; this checks it against
-      # the recipe that gets signed. A tag whose PKGBUILD still says 0.1.2 would
-      # publish a package named after the previous release.
-      - name: The tag and the PKGBUILD agree
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          set -euo pipefail
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            tag_name="$INPUT_TAG"
-          else
-            case "$GITHUB_REF" in
-              refs/tags/V*) ;;
-              *) echo "this job publishes a tag, not $GITHUB_REF"; exit 1 ;;
-            esac
-            tag_name="$GITHUB_REF_NAME"
-          fi
-          case "$tag_name" in
-            V*) ;;
-            *) echo "tag must start with V (got $tag_name)"; exit 1 ;;
-          esac
-          tag="${tag_name#V}"
-          pkgver="$(bash -c 'source packaging/sweep-cli/PKGBUILD; printf %s "$pkgver"')"
-          if [ "$tag" != "$pkgver" ]; then
-            echo "tag $tag_name says $tag, the PKGBUILD says $pkgver"
-            echo "bump pkgver and its sha256sums before tagging"
-            exit 1
-          fi
-
-      - name: Build the package
-        run: |
-          set -euo pipefail
-          su builder -c "cd '$GITHUB_WORKSPACE/packaging/sweep-cli' && makepkg --noconfirm --cleanbuild"
-
-      # `makepkg --sign` and `repo-add --sign` both ask gpg-agent for the
-      # passphrase, and the agent has no tty here. Signing directly reads the
-      # passphrase from the secret and leaves the package bytes untouched.
-      - name: Sign the package
-        env:
           REPO_GPG_PASSPHRASE: ${{ secrets.REPO_GPG_PASSPHRASE }}
         run: |
-          set -euo pipefail
-          printf '%s' "$REPO_GPG_PASSPHRASE" > "$RUNNER_TEMP/pass"
-          chmod 600 "$RUNNER_TEMP/pass"
-          for pkg in packaging/sweep-cli/sweep-cli-*.pkg.tar.zst; do
-            gpg --batch --yes --pinentry-mode loopback \
-              --passphrase-file "$RUNNER_TEMP/pass" \
-              --detach-sign --output "$pkg.sig" "$pkg"
-          done
-          rm -f "$RUNNER_TEMP/pass"
+          git fetch --depth=1 origin refs/heads/repo
+          git worktree add --detach "$RUNNER_TEMP/repo" FETCH_HEAD
+          repo="$RUNNER_TEMP/repo"
+          package=( "$RUNNER_TEMP"/packages/sweep-cli-[0-9]*-x86_64.pkg.tar.zst )
+          test "${#package[@]}" -eq 1
+          test -f "${package[0]}"
+          name="$(basename "${package[0]}")"
+          [[ "$name" == "sweep-cli-${RELEASE_TAG#V}-"*"-x86_64.pkg.tar.zst" ]]
 
-      - name: Publish to the repository branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO_GPG_PASSPHRASE: ${{ secrets.REPO_GPG_PASSPHRASE }}
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          set -euo pipefail
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          remote="https://github.com/$GITHUB_REPOSITORY.git"
-          out="$RUNNER_TEMP/repo"
-
-          # The branch is appended to, not rebuilt: old packages stay available
-          # for downgrades, and the database keeps their entries.
-          if git -c "http.extraheader=$auth" ls-remote --exit-code --heads "$remote" repo >/dev/null 2>&1; then
-            git -c "http.extraheader=$auth" clone --quiet --depth=1 --branch repo "$remote" "$out"
-          else
-            git init --quiet "$out"
-            git -C "$out" remote add origin "$remote"
-            git -C "$out" checkout --quiet -b repo
+          # Package versions here use numeric stable tags and pkgrel values.
+          latest="$(find "$repo/x86_64" -maxdepth 1 -name 'sweep-cli-[0-9]*-x86_64.pkg.tar.zst' -printf '%f\n' | sort -V | tail -n1)"
+          test -z "$latest" || test "$(printf '%s\n' "$latest" "$name" | sort -V | tail -n1)" = "$name"
+          if [[ "$PUBLISH" == true ]]; then
+            test ! -e "$repo/x86_64/$name"
           fi
-
-          mkdir -p "$out/x86_64"
-          cp packaging/sweep-cli/sweep-cli-*.pkg.tar.zst* "$out/x86_64/"
-
-          cd "$out/x86_64"
-          repo-add --quiet sweep.db.tar.gz sweep-cli-*.pkg.tar.zst
-
-          printf '%s' "$REPO_GPG_PASSPHRASE" > "$RUNNER_TEMP/pass"
-          chmod 600 "$RUNNER_TEMP/pass"
-          for db in sweep.db.tar.gz sweep.files.tar.gz; do
-            # pacman asks for `sweep.db.sig`, not `sweep.db.tar.gz.sig`.
-            gpg --batch --yes --pinentry-mode loopback \
-              --passphrase-file "$RUNNER_TEMP/pass" \
-              --detach-sign --output "${db%.tar.gz}.sig" "$db"
+          previous="$(find "$repo/x86_64" -maxdepth 1 -name 'sweep-cli-[0-9]*-x86_64.pkg.tar.zst' ! -name "$name" -printf '%f\n' | sort -V | tail -n1)"
+          test -n "$previous"
+          printf '%s\n' "$previous" > "$RUNNER_TEMP/previous-package"
+          names=( "$name" )
+          debug="sweep-cli-debug-${name#sweep-cli-}"
+          if [[ -f "$RUNNER_TEMP/packages/$debug" ]]; then
+            names+=( "$debug" )
+          fi
+          staged=()
+          signatures=()
+          for output in "${names[@]}"; do
+            cp "$RUNNER_TEMP/packages/$output" "$repo/x86_64/$output"
+            staged+=( "$repo/x86_64/$output" )
+            signatures+=( "$output.sig" )
           done
-          rm -f "$RUNNER_TEMP/pass"
-
-          # `repo-add` links `sweep.db` to `sweep.db.tar.gz`. Pages serves files,
-          # not symlinks, so the branch carries real copies under the names
-          # pacman requests.
+          # Sign the package before repo-add so its signature is embedded in
+          # the sync database when pacman verifies the downloaded package.
+          bash scripts/release-sign.sh packaging/sweep.gpg "${staged[@]}"
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$repo/x86_64:/repo" -w /repo "$ARCH_IMAGE" \
+            repo-add sweep.db.tar.gz "${names[@]}"
+          bash scripts/release-sign.sh packaging/sweep.gpg \
+            "$repo/x86_64/sweep.db.tar.gz" "$repo/x86_64/sweep.files.tar.gz"
           for db in sweep.db sweep.files; do
-            cp --remove-destination "$db.tar.gz" "$db"
+            cp --remove-destination "$repo/x86_64/$db.tar.gz" "$repo/x86_64/$db"
+            mv "$repo/x86_64/$db.tar.gz.sig" "$repo/x86_64/$db.sig"
           done
+          cp packaging/sweep.gpg "$repo/sweep.gpg"
+          (cd "$repo/x86_64" && sha256sum "${names[@]}" "${signatures[@]}" sweep.db sweep.db.sig sweep.files sweep.files.sig) > "$RUNNER_TEMP/package-sha256"
+          printf '%s\n' "${#names[@]}" > "$RUNNER_TEMP/package-count"
 
-          # The public half ships beside the database: `pacman-key --add` needs
-          # no keyserver, and the README's fingerprint comes from this file.
-          key="$(gpg --with-colons --list-secret-keys | awk -F: '/^fpr:/{print $10; exit}')"
-          gpg --armor --export "$key" > "$out/sweep.gpg"
+      - name: Install, upgrade and remove the staged package in clean Arch
+        run: |
+          docker run --rm \
+            -v "$RUNNER_TEMP/repo:/repo:ro" \
+            -v "$PWD/packaging:/keys:ro" \
+            -v "$PWD/scripts:/checks:ro" \
+            "$ARCH_IMAGE" bash /checks/release-pacman.sh "${RELEASE_TAG#V}" \
+              "$(cat "$RUNNER_TEMP/previous-package")" "$(cat "$RUNNER_TEMP/package-count")"
+          (cd "$RUNNER_TEMP/repo/x86_64" && sha256sum -c "$RUNNER_TEMP/package-sha256")
+          {
+            printf '## Pacman rehearsal for %s (x86_64)\n\n' "$RELEASE_TAG"
+            printf 'Fresh install, upgrade from `%s`, and removal passed.\n\n' "$(cat "$RUNNER_TEMP/previous-package")"
+            printf '\n```\n'
+            cat "$RUNNER_TEMP/package-sha256"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            tag_name="$INPUT_TAG"
-          else
-            tag_name="$GITHUB_REF_NAME"
-          fi
-          git -C "$out" config user.name "github-actions[bot]"
-          git -C "$out" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C "$out" add -A
-          if git -C "$out" diff --cached --quiet; then
-            echo "the repository already holds $tag_name"
-          else
-            git -C "$out" commit --quiet -m "repo: sweep-cli ${tag_name#V}"
-            git -c "http.extraheader=$auth" -C "$out" push --quiet origin repo
-          fi
+      - name: Publish the verified repository
+        if: inputs.publish
+        run: |
+          repo="$RUNNER_TEMP/repo"
+          git -C "$repo" config user.name "github-actions[bot]"
+          git -C "$repo" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$repo" add -A
+          git -C "$repo" commit -m "repo: sweep-cli ${RELEASE_TAG#V}"
+          git -C "$repo" push origin HEAD:refs/heads/repo
 
   deploy:
     name: deploy pages
-    needs: publish
+    if: inputs.publish
+    needs: package
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-
-      # `GITHUB_TOKEN` pushes do not trigger `pages.yml`, so the same workflow
-      # deploys the branch it just wrote.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: deploy
         uses: ./.github/actions/deploy-site

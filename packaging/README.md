@@ -107,123 +107,73 @@ a dead end for whoever typed `man sweep-clean`. The `PKGBUILD` therefore lists
 each command and a new command needs its own `man_page` line; `__manpage <name>`
 refuses a name that is not a command (exit 2) rather than writing an empty file.
 
-## What a `V*` tag publishes
+## Release checklist
 
-`.github/workflows/release.yml` runs on a `V*` tag and publishes one archive plus
-its checksum:
+1. Update the workspace version, `packaging/sweep-cli/PKGBUILD` version and
+   `.SRCINFO`, and move the user-facing changes from Unreleased into the new
+   version section of `CHANGELOG.md`. Generate `.SRCINFO` with
+   `makepkg --printsrcinfo`.
+2. Tag the prepared commit with `V<version>`. The Release workflow verifies
+   the tag and version fields, tests the commit, builds the Linux x86_64
+   archive, and runs the extracted binary as an ordinary user. It verifies
+   `SHA256SUMS` and signs that file. The release carries the archive,
+   `SHA256SUMS`, `SHA256SUMS.sig`, and `sweep.gpg`.
+   To rehearse before pushing a tag, dispatch **Release** from the prepared
+   ref with the intended version. Manual runs stop after verification and
+   release-note preparation.
+3. Once the tag exists, refresh the tag tarball checksum with `updpkgsums`,
+   regenerate `.SRCINFO`, and commit the recipe. Dispatch **Package repository**
+   for that tag from the updated branch with **publish** unchecked to rehearse.
+   Dispatch again with **publish** checked after verification. Keep the run
+   links with the release notes. The workflow checks Cargo from the tag,
+   compares the complete generated `.SRCINFO` against the committed recipe,
+   and checks the installed binary version.
+4. Confirm the release notes describe the user-visible changes, the supported
+   architecture for each channel, and the rollback steps.
 
-```
-sweep-<version>-x86_64-linux.tar.gz    bin/sweep, LICENSE, README.md,
-                                       man pages, bash/zsh/fish completions
-SHA256SUMS
-```
-
-The archive is x86_64 only, because that is the architecture the job builds and
-the one the maintainer can run. `aarch64` is supported by the `PKGBUILD` because
-Arch builds from source there; there is no prebuilt aarch64 binary to claim.
-
-The job refuses a tag whose name disagrees with the version the binary prints,
-and it runs the test suite before packaging: a tag can point at a commit whose CI
-run is still going, or whose CI was cancelled by a later push.
-
-**Two releases have published.** `V0.1.1` on 15 November 2026 at `d6e6175`, and
-`V0.1.2` on 17 November 2026 at `91c25dc`. Both archives were fetched without
-credentials, matched `SHA256SUMS`, held 32 entries (binary, `LICENSE`,
-`README.md`, fifteen man pages, three completions) and printed their own
-version. `V0.1.2`'s archive is `sweep-0.1.2-x86_64-linux.tar.gz`, sha256
-`8e5bcb2499f497a5fac3618dfdfc6703bedf71fee8a57cef4a0162b383ea10fb`.
-
-The earlier `V0.1.0` tag published nothing: it reached the test gate and stopped,
-because a property test symlinked into `/usr/lib/firmware` and answered
-`not_found` on a runner without `linux-firmware`. That was a defect in the test,
-not in the runner - it proved the host rather than the guard.
-
-Before that, the packaging half was rehearsed by hand on 14 November 2026 at
-`98e55b3`: `cargo test --workspace --all-targets` and
-`cargo build --release --locked` passed, the version check read `0.1.0` from the
-binary, and the assembled tree held the same contents. If the job fails, the
-same steps run by hand:
-
-```bash
-cargo build --release --locked
-cargo test --workspace --all-targets
-./target/release/sweep --version          # must match the tag
-# assemble the same tree, then:
-tar -C dist -czf sweep-<version>-x86_64-linux.tar.gz sweep-<version>-x86_64-linux
-sha256sum ./*.tar.gz > SHA256SUMS
-```
+The GitHub archive and signed pacman repository serve x86_64. The aarch64
+PKGBUILD builds from source. The aarch64 CI cross-build and QEMU check cover
+the source architecture.
 
 ## Signed pacman repository
 
-The released `sweep-cli` package is also published to a pacman repository on
-GitHub Pages, so `pacman -S sweep-cli` works while AUR registration is closed
-(`docs/adr/0007-imzali-pacman-deposu-github-pages.md`):
+GitHub Pages serves the x86_64 database and packages from the `repo` branch.
+The repository workflow verifies the candidate database with pacman configured
+to require signatures. In a fresh Arch container it installs the staged
+package, checks the version and read-only commands, removes it, installs the
+previous signed package, upgrades from the staged repository, rechecks the
+binary and removes it again. It records checksums of the staged files before
+this test and compares them afterward. Only a verified staging tree can be
+pushed and deployed.
 
-```ini
-[sweep]
-SigLevel = Required DatabaseOptional
-Server = https://ulaskizilay.github.io/sweep/repo/$arch
-```
-
-`.github/workflows/repo.yml` runs on a `V*` tag, builds the tag's PKGBUILD in an
-`archlinux:latest` container, signs the package and the database, appends them
-to the `repo` branch, and deploys Pages. The branch is appended to rather than
-rebuilt, so an older version stays downloadable for a downgrade. Packages are
-about 1.5 MB each; Pages allows 1 GB per site.
-
-The repository currently holds `x86_64` only, because that is the architecture
-the job builds. `aarch64` is still served by the PKGBUILD.
+For rollback, download the desired prior `.pkg.tar.zst` and its matching
+`.sig` from the x86_64 repository into the same directory. Verify it with the
+trusted release key and install it with
+`sudo pacman -U ./sweep-cli-<version>-<pkgrel>-x86_64.pkg.tar.zst`. For a
+standalone binary, download an earlier release into a separate directory,
+verify its published checksum and signature where available, then replace the
+installed executable with the extracted binary. If you temporarily pin a
+package while investigating a regression, remove the pin after the fix ships.
 
 ### The signing key
 
-The key is dedicated to package signing and is not the key that signs commits.
-Create it once, keep the private half out of the repository, and store the
-revocation certificate offline:
+The active release key fingerprint is
+`6CBFA74D2288EFF8F0B6F12B7AB5705ACF42C6B1`. Its public key is tracked in
+[`sweep.gpg`](sweep.gpg). Both workflows verify their detached signatures with a
+public-only keyring built from that tracked key. The signing key is dedicated to
+releases. Keep the revocation certificate offline and the private key and
+passphrase in the `REPO_GPG_PRIVATE_KEY` and `REPO_GPG_PASSPHRASE` repository
+secrets. The package builder and clean test container receive no private key.
 
-```bash
-export GNUPGHOME="$(mktemp -d)"
-gpg --quick-generate-key "sweep package repository <ulaskizilay@users.noreply.github.com>" ed25519 sign 2y
-fpr="$(gpg --with-colons --list-keys | awk -F: '/^fpr:/{print $10; exit}')"
-gpg --armor --export "$fpr" > sweep.gpg
-gpg --armor --export-secret-keys "$fpr" > sweep-secret.asc
-gpg --output revoke.asc --gen-revoke "$fpr"
-```
-
-Then put the private half and its passphrase in the repository's secrets and
-delete the local export:
-
-```bash
-gh secret set REPO_GPG_PRIVATE_KEY < sweep-secret.asc
-gh secret set REPO_GPG_PASSPHRASE     # prompts for the passphrase
-shred -u sweep-secret.asc
-```
-
-The workflow signs with `gpg --detach-sign --pinentry-mode loopback
---passphrase-file`, not with `makepkg --sign` or `repo-add --sign`: those two
-ask gpg-agent for the passphrase, and the agent has no tty on a runner.
-
-Rotating the key means generating a new one, replacing both secrets, publishing
-the new `sweep.gpg`, and telling users to repeat the two `pacman-key` commands.
-Packages already installed are unaffected; the old key can stay in user
-keyrings for as long as old packages are downloadable. If the key leaks, revoke
-it with `revoke.asc`, publish the new key, and say so in the release notes.
-
-If the workflow fails, the same steps run by hand:
-
-```bash
-cd packaging/sweep-cli
-makepkg -f
-for pkg in sweep-cli-*.pkg.tar.zst; do gpg --detach-sign "$pkg"; done
-git clone -b repo https://github.com/ulaskizilay/sweep.git /tmp/sweep-repo
-cp sweep-cli-*.pkg.tar.zst* /tmp/sweep-repo/x86_64/
-cd /tmp/sweep-repo/x86_64
-repo-add sweep.db.tar.gz sweep-cli-*.pkg.tar.zst
-gpg --detach-sign --output sweep.db.sig sweep.db.tar.gz
-cp --remove-destination sweep.db.tar.gz sweep.db
-cp --remove-destination sweep.files.tar.gz sweep.files
-gpg --armor --export <fingerprint> > ../sweep.gpg
-git add -A && git commit -m "repo: sweep-cli <version>" && git push origin repo
-```
+For planned rotation, publish the new public key and full fingerprint through
+the repository and release notes ahead of the switchover. Keep the old public
+key in `packaging/previous-sweep.gpg` for the next upgrade rehearsal. Update
+`packaging/sweep.gpg`, the README fingerprint and both secrets together. Tell
+users to verify and locally trust the new key before the first release signed
+with it. Preserve historical public keys and fingerprints for older archive
+verification. For a compromised key, publish its revocation, ask users to remove
+its trust, and verify the next release against an independently announced
+replacement fingerprint before resuming publication.
 
 ## Publishing to the AUR
 

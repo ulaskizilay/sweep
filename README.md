@@ -231,15 +231,17 @@ signature is what replaces the Arch master keys for a third-party repository:
 
 ```bash
 curl -fsSL https://ulaskizilay.github.io/sweep/repo/sweep.gpg -o sweep.gpg
-sudo pacman-key --add sweep.gpg
-sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons sweep.gpg | awk -F: '/^fpr:/{print $10; exit}')"
+fingerprint=6CBFA74D2288EFF8F0B6F12B7AB5705ACF42C6B1
+test "$(gpg --show-keys --with-colons sweep.gpg | awk -F: '$1 == "pub" { primary = 1 } $1 == "fpr" && primary { print $10; primary = 0 }')" = "$fingerprint" &&
+  sudo pacman-key --add sweep.gpg &&
+  sudo pacman-key --lsign-key "$fingerprint"
 ```
 
 Add the repository to `/etc/pacman.conf`:
 
 ```ini
 [sweep]
-SigLevel = Required DatabaseOptional
+SigLevel = Required DatabaseRequired
 Server = https://ulaskizilay.github.io/sweep/repo/$arch
 ```
 
@@ -253,13 +255,24 @@ The repository is built from the released tag's PKGBUILD and currently serves
 
 ### Release Archive (x86_64)
 
+For releases with signed checksums, verify the key against the published fingerprint above before importing it. Releases through V0.1.4 provide SHA-256 checksums.
+
 ```bash
 gh release download -R ulaskizilay/sweep \
-  -p 'sweep-*-x86_64-linux.tar.gz' -p SHA256SUMS
-sha256sum -c SHA256SUMS
-tar -xzf sweep-*-x86_64-linux.tar.gz
-install -m755 sweep-*/bin/sweep ~/.local/bin/
+  -p 'sweep-*-x86_64-linux.tar.gz' -p SHA256SUMS -p SHA256SUMS.sig -p sweep.gpg
+verify_home="$(mktemp -d)"
+fingerprint=6CBFA74D2288EFF8F0B6F12B7AB5705ACF42C6B1
+test "$(gpg --show-keys --with-colons sweep.gpg | awk -F: '$1 == "pub" { primary = 1 } $1 == "fpr" && primary { print $10; primary = 0 }')" = "$fingerprint" &&
+  gpg --homedir "$verify_home" --batch --import sweep.gpg &&
+  gpg --homedir "$verify_home" --batch --verify SHA256SUMS.sig SHA256SUMS &&
+  sha256sum -c SHA256SUMS &&
+  tar -xzf sweep-*-x86_64-linux.tar.gz &&
+  install -m755 sweep-*/bin/sweep ~/.local/bin/
 ```
+
+For V0.1.4, download its archive and `SHA256SUMS` with
+`gh release download V0.1.4 -R ulaskizilay/sweep -p '*.tar.gz' -p SHA256SUMS`.
+Run `sha256sum -c SHA256SUMS` before extracting the archive.
 
 ### Arch Linux PKGBUILD
 
