@@ -256,15 +256,8 @@ impl Plan {
         self.ignore.as_ref()
     }
 
-    /// Records an already-validated item. Crate-internal: the funnel path is the
-    /// public one.
-    pub(crate) fn push_validated(
-        &mut self,
-        physical: PathBuf,
-        literal: &Path,
-        rule: &RuleId,
-        meta: &Meta,
-    ) {
+    /// Records an item accepted by the validator.
+    fn push_validated(&mut self, physical: PathBuf, literal: &Path, rule: &RuleId, meta: &Meta) {
         // Path-only, not `(rule, path)`: two rules that resolve to the same
         // directory must not both schedule it, or the second `unlinkat` would
         // report `ENOENT` for a success. Rules are selected deepest-root-first,

@@ -255,6 +255,12 @@ impl Trash {
                         Some(libc::EXDEV) => Refusal::CrossDevice(
                             device_of(parent).unwrap_or_else(|| "another mount".to_string()),
                         ),
+                        Some(libc::ENOSYS) | Some(libc::EINVAL) | Some(libc::EOPNOTSUPP) => {
+                            Refusal::Other(
+                                "this kernel or filesystem cannot move entries to trash without replacing an existing entry"
+                                    .to_string(),
+                            )
+                        }
                         Some(libc::EBUSY) => Refusal::Mounted,
                         Some(libc::ENOENT) => Refusal::Gone,
                         Some(libc::EACCES) | Some(libc::EPERM) => Refusal::Permission(

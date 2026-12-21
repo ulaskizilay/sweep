@@ -15,23 +15,33 @@ Read [Residual risks](#residual-risks) before trusting any of the rest.
 rule (TOML)  →  scan  →  Plan::push  →  validate  →  funnel  →  unlinkat
                              │            │           │
                              │            │           └── one entry, never recursive
-                             │            └── the only decision point
+                             │            └── checks planning policy
                              └── the only way to create a PlanItem
 ```
 
 Four structural properties hold by construction rather than by discipline:
 
 1. **`PlanItem` has no public constructor.** Its fields are private and the
-   only function that builds one is `Plan::push`, which calls `validate` first.
+   production entry point that builds one is `Plan::push`, which calls
+   `validate` before recording the item.
    A caller cannot hand the funnel a path that was not validated without editing
    `plan.rs`.
-2. **Deletion happens in exactly one function** (`sweep_core::funnel::apply`).
-   Everything else in the codebase is read-only with respect to the filesystem.
+2. **Planned permanent deletion goes through `sweep_core::funnel::apply`.**
+   Trash moves and package-manager transactions use their own paths.
 3. **`unsafe` is denied crate-wide**, except [`sys`], where every block carries
    a `// SAFETY:` justification and wraps exactly one syscall.
-4. **Dry run and apply consume the same `Plan`** and report the same
-   `Plan::hash`, so a preview cannot describe a different operation set than the
-   run it previews.
+4. **Dry run and apply use the same plan format and funnel.** A plan hash
+   identifies the planned items. The funnel can refuse an item at execution
+   time if its state has changed.
+
+| Behavior | Regression test |
+|---|---|
+| An apply refuses a file that became a symlink after planning | `a_file_replaced_by_a_link_is_refused_and_its_target_survives` |
+| Permanent deletion leaves non-empty directories intact | `a_non_empty_directory_is_refused_not_recursed` |
+| The elevated child refuses paths outside its allowlist | `the_child_reports_a_path_outside_the_allowlist_instead_of_removing_it` |
+| A refused payload keeps its restore record | `a_record_whose_payload_was_not_removed_is_kept` |
+| A trash move records the original path for restoration | `a_file_arrives_in_the_trash_with_a_restore_record` |
+| A trash move preserves an occupied destination | `a_move_never_replaces_a_name_that_appeared_under_it` |
 
 ---
 
@@ -330,9 +340,9 @@ The move uses `RENAME_NOREPLACE`, so that race is `EEXIST`, and the caller
 removes the record it had just written and looks for the next free name, up to
 eight times before refusing with nothing moved. The names tried are still
 `name`, `name.1`, `name.2`, so a restore reads the same shape it always did.
-Pinned by `a_move_never_replaces_a_name_that_appeared_under_it`, and the
-check-then-rename window that remains where the flag is unavailable is residual
-risk R13.
+If the kernel or destination filesystem cannot honor `RENAME_NOREPLACE`,
+the move fails and the source stays in place. See
+`a_move_never_replaces_a_name_that_appeared_under_it`.
 
 ### A top-directory trash is borrowed, never invented
 
@@ -811,27 +821,6 @@ the re-read and the unlink can still lose the release that just became current.
 Closing it completely needs the installer to cooperate, a lock it takes while
 it swaps the link, which no third-party tool offers, so this stays a stated
 risk rather than a solved one.
-
-### R13. A filesystem without `RENAME_NOREPLACE` reopens the name race
-
-A move searches the trash for a free name and then renames onto it, and the two
-steps cannot be one operation. `RENAME_NOREPLACE` closes the window: if anything
-arrived under that name in between, the move answers `EEXIST` and the caller
-looks for the next free name, so neither side loses a payload.
-
-*What limits it:* a kernel older than 3.15 answers `ENOSYS` and a filesystem
-that does not implement the flag answers `EINVAL`; both fall back to a plain
-`renameat`, which silently replaces the entry that arrived first. Every
-filesystem sweep is likely to meet, ext4, btrfs, xfs, tmpfs, implements the
-flag, and the fallback exists so that an exotic mount can still receive a
-trashed entry instead of refusing every move and losing the whole explorer
-feature there.
-
-*What remains:* on such a filesystem, a second process writing the same name into
-the same trash during the same instant can still lose its payload. That is the
-behaviour every plain-rename implementation has, it requires a concurrent writer
-and a name collision, and it never touches a file outside the two trash
-directories.
 
 ---
 

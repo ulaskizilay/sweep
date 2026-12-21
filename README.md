@@ -21,13 +21,13 @@
 
 ## Overview
 
-`sweep` reclaims cache, log, build artifact, and package space on Arch Linux without risking system files, active databases, or snapshots. Every destructive operation goes through a read-only planning phase, a human confirmation gate, and a single validated deletion funnel (or moves recoverable items to the freedesktop trash).
+`sweep` reclaims cache, log, build artifact, and package space on Arch Linux. Start with `sweep clean --dry-run` to review candidates before permanent removal. The cleanup checks include protected paths, recognized snapshot directories, and files visible to the open-file scan. The [safety model](docs/SAFETY.md#residual-risks) describes the limits of those checks.
 
 - **One deletion funnel**: Every `clean` path passes twenty checks before reaching a single non-recursive `unlinkat` syscall.
 - **Fail-closed by design**: Missing mount info, unreadable `/proc` entries, or active file handles always result in a refusal with a stable reason code.
 - **Never runs as root**: `sweep` refuses `uid 0` (exit 78). System caches elevate only after user confirmation via `run0` or `sudo` with a fixed, shell-free argument list.
 - **Recoverable where it counts**: `analyze` and `uninstall` leftovers move items to the trash (`renameat2`) instead of unlinking them.
-- **Full audit trail**: Every deletion, trash move, and index rebuild is recorded in `~/.local/state/sweep/operations.jsonl`.
+- **Operation history**: Deletions, trash moves, and index rebuilds can be reviewed in `~/.local/state/sweep/operations.jsonl`.
 
 ---
 
@@ -170,10 +170,10 @@ Every refusal returns a stable reason code rather than a silent skip:
 | `~/.ssh`, `~/.gnupg`, `~/.password-store`, keyrings | Identity and credential stores are never treated as caches |
 | `~/.cache`, `~/.config`, `~/.local/share`, `~/.local/state` | Base directories themselves are protected from whole-tree removal |
 | Read-only & unknown mounts | Unknown or truncated mount tables deny all operations on affected paths |
-| `/.snapshots`, `@snapshots`, `/timeshift` | Btrfs snapshot trees and rollback points are never modified |
+| `/.snapshots`, `@snapshots`, `/timeshift` | Recognized snapshot paths are excluded. Detection uses directory names. |
 | Mount points | Unmounting via directory removal is refused |
 | Foreign-owned, sticky-parent, and immutable files | Kernel ownership and flags are respected |
-| Open files (`/proc` inode scan) | Files held open by running processes (and `-wal`/`-shm` of open DBs) are refused |
+| Open files (`/proc` inode scan) | Files visible to the open-file scan and detected database sidecars are refused |
 
 Symlinked ancestors (such as `~/.cache -> /mnt/ssd/cache`) are resolved to their physical path, re-checked against the full deny list, and opened with `RESOLVE_NO_SYMLINKS`. See [`docs/SAFETY.md`](docs/SAFETY.md) for the complete safety contract.
 
