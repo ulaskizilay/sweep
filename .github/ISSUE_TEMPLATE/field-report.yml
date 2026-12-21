@@ -6,15 +6,15 @@ body:
     attributes:
       value: |
         Run `scripts/field_report.sh` on the machine and attach its output.
-        The script is read-only. Read the files under `raw/` first and redact
-        any path you do not want to publish.
+        The script is read-only. Keep the raw directory private. Attach
+        reviewed copies or a path-free summary with identifiers masked.
 
   - type: input
     id: version
     attributes:
       label: sweep version
       description: Output of `sweep --version` (a released tag, not a local build)
-      placeholder: sweep 0.1.2
+      placeholder: sweep 0.1.4
     validations:
       required: true
 
@@ -23,6 +23,14 @@ body:
     attributes:
       label: Architecture
       placeholder: x86_64
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Physical machine and release provenance
+      description: Record distro, kernel, tested mount type, installation source and signature or checksum verification.
     validations:
       required: true
 
@@ -62,9 +70,8 @@ body:
   - type: textarea
     id: applied
     attributes:
-      label: Applied run (optional)
-      description: If you ran `sweep clean --yes` on a section you could afford to lose, paste `sweep history --json --limit 1`.
-      render: json
+      label: Disposable fixture results
+      description: Record permanent removal, preserved controls, and trash restore results or why a check was skipped.
     validations:
       required: false
 

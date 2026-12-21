@@ -5,18 +5,20 @@
 # so read it before attaching it to an issue.
 #
 # Usage: scripts/field_report.sh [OUTPUT_DIR]
-#   SWEEP=/path/to/sweep scripts/field_report.sh
+#   SWEEP=/path/to/sweep FIELD_RELEASE=V0.1.4 scripts/field_report.sh
 set -uo pipefail
+umask 077
 
 sweep_bin=${SWEEP:-sweep}
 out=${1:-field-report-$(date +%Y%m%d-%H%M%S)}
+release=${FIELD_RELEASE:-unspecified}
 
 if ! command -v "$sweep_bin" >/dev/null 2>&1; then
     echo "sweep not found; set SWEEP=/path/to/sweep" >&2
     exit 1
 fi
 
-if ! mkdir -p "$out/raw"; then
+if ! mkdir -- "$out" || ! mkdir -- "$out/raw"; then
     echo "cannot create $out" >&2
     exit 1
 fi
@@ -47,6 +49,8 @@ capture os-release cat /etc/os-release
 capture id id -u
 capture mounts findmnt -rn -o TARGET,FSTYPE,OPTIONS
 capture disk-usage df -hT
+capture home-filesystem findmnt -n -T "$HOME" -o FSTYPE
+capture binary-sha256 sha256sum -- "$(command -v "$sweep_bin")"
 
 # The package count is enough to characterise the machine; the package list
 # itself is noise and can be large.
@@ -65,14 +69,25 @@ capture disk-usage df -hT
     echo
     echo "## Summary"
     echo
+    printf 'Expected release: `%s`\n\n' "$release"
     echo '```'
     cat "$out/raw/version.txt"
+    cat "$out/raw/uname.txt"
     echo '```'
+    printf '\nHome mount filesystem: `%s`\n' "$(paste -sd, "$out/raw/home-filesystem.txt")"
+    printf 'Binary SHA-256: `%s`\n' "$(cut -d ' ' -f 1 "$out/raw/binary-sha256.txt")"
+    if [[ "$release" != unspecified && "$(cat "$out/raw/version.txt")" != "sweep ${release#V}" ]]; then
+        printf '\nVersion mismatch. Keep this report for diagnosis.\n'
+    fi
+    printf '\n| Command | Exit |\n|---|---:|\n'
+    for file in "$out"/raw/*.exit; do
+        printf '| %s | %s |\n' "$(basename "$file" .exit)" "$(cat "$file")"
+    done
     echo
     echo "## Attach"
     echo
-    echo "Read the files under \`raw/\` and redact any path you do not want to"
-    echo "publish, then attach this directory to a \"Field report\" issue."
+    echo "Keep the raw directory private. Review the summary before sharing."
+    echo "Attach only copies of the required evidence with paths and identifiers masked."
     echo
     echo "## Files"
     echo
