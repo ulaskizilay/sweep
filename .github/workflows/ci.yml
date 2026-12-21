@@ -230,7 +230,12 @@ jobs:
           uname -r
           id -u
           findmnt -T "$TMPDIR" -o TARGET,FSTYPE,OPTIONS
-          test "$(findmnt -T "$TMPDIR" -n -o FSTYPE)" = "$TEST_FS"
+          if [[ "$TEST_FS" == tmpfs ]]; then
+            # findmnt lists both layers. stat measures the visible directory.
+            test "$(stat -f -c %T "$TMPDIR")" = tmpfs
+          else
+            test "$(findmnt -T "$TMPDIR" -n -o FSTYPE)" = ext4
+          fi
           cargo test --locked -p sweep --test cli
 
       - name: Unmount
