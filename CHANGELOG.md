@@ -9,6 +9,11 @@ test gate, so no archive exists for it. `V0.1.1` is the first published release.
 
 ## [Unreleased]
 
+### Fixed
+
+- Trash moves preserve existing entries. A kernel or filesystem without
+  `RENAME_NOREPLACE` support refuses the move and leaves the source in place.
+
 ## [0.1.4] - 2026-12-06
 
 ### Added

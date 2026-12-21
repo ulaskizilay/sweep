@@ -109,7 +109,7 @@
           <span class="section-eyebrow">Architecture</span>
           <h2 class="section-title">Safety by construction</h2>
           <p class="section-subtitle">
-            Every destructive action passes compile-time protected roots, mount checks, and open-file detection before touching disk.
+            Use <code>sweep clean --dry-run</code> to review candidates before permanent removal. Cleanup checks protected paths, recognized snapshot directories, and files visible to the open-file scan. <a href="https://github.com/ulaskizilay/sweep/blob/main/docs/SAFETY.md#residual-risks">Read the safety limits.</a>
           </p>
         </div>
         <div class="grid-3">

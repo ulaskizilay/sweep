@@ -86,7 +86,6 @@ whether they matter in practice.
 - **R3** - snapshot detection is name-based.
 - **R7** - a paused download looks abandoned.
 - **R12** - a launcher can move between the last read and the unlink.
-- **R13** - a filesystem without `RENAME_NOREPLACE` reopens the name race.
 
 If a report shows one of these happening, stop the rollout and open an issue
 with the report attached rather than a summary of it.

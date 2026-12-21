@@ -263,11 +263,7 @@ pub fn unlink_beneath(dirfd: &OwnedFd, name: &OsStr, is_dir: bool) -> io::Result
 /// `.trashinfo` record still described it. With the flag the race is an
 /// `EEXIST` the caller can answer by looking for the next free name.
 ///
-/// A kernel that predates 3.15 answers `ENOSYS`, and a filesystem that does not
-/// implement the flag answers `EINVAL`; both fall back to a plain `renameat`,
-/// which is the only move those systems can make. That fallback carries the
-/// check-then-rename window the flag closes, and it is recorded as a residual
-/// risk in `docs/SAFETY.md`.
+/// If the kernel or filesystem cannot honor the flag, the move fails.
 pub fn rename_beneath(
     from_dir: &OwnedFd,
     from: &OsStr,
@@ -292,26 +288,7 @@ pub fn rename_beneath(
     if rc == 0 {
         return Ok(());
     }
-    let error = io::Error::last_os_error();
-    match error.raw_os_error() {
-        Some(libc::ENOSYS) | Some(libc::EINVAL) => {
-            // SAFETY: the same live handles and the same two names as above.
-            let rc = unsafe {
-                libc::renameat(
-                    from_dir.as_raw_fd(),
-                    c_from.as_ptr(),
-                    to_dir.as_raw_fd(),
-                    c_to.as_ptr(),
-                )
-            };
-            if rc == 0 {
-                Ok(())
-            } else {
-                Err(io::Error::last_os_error())
-            }
-        }
-        _ => Err(error),
-    }
+    Err(io::Error::last_os_error())
 }
 
 /// `YYYY-MM-DDTHH:MM:SS` in local time, the shape the trash specification asks
