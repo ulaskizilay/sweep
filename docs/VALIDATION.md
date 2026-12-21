@@ -1,5 +1,29 @@
 # Field validation
 
+## Automated filesystem checks
+
+CI builds the locked workspace with Rust 1.88.0 and tests it on stable.
+The filesystem jobs log the compiler, kernel, and fixture mount. The full
+suite runs on btrfs. The CLI suite also runs on loop-mounted ext4 and on a
+writable tmpfs mounted over a read-only tmpfs at the same path.
+
+In a sandbox with stacked `/tmp` mounts, the same aged partial download was
+refused as `read_only_mount` on tmpfs and planned successfully on btrfs. The
+mount table had selected the hidden read-only layer because both mount points
+had equal prefix length. The parser now uses mount parent IDs to discard
+covered layers and their hidden descendants. Regression tests exercise both
+layer orders and verify that a visible read-only layer still refuses cleanup.
+After the change, the same dry run plans one item with zero refusals on both
+filesystems.
+
+Local verification used Rust 1.99.1, Linux 7.3.6-3-cachyos, and UID 1000.
+All 653 workspace tests passed on both tmpfs and btrfs. All 97 CLI tests
+passed on ext4 in a QEMU guest with the same kernel and UID. The locked Linux
+workspace also built with Rust 1.88.0.
+
+These are automated checks. The field coverage table below records released
+builds run on actual user machines.
+
 CI proves the code against synthetic fixtures on two architectures. It cannot
 prove that the decisions survive contact with a real Arch machine: a mount table
 with a btrfs subvolume in an unexpected place, a package set that owns half of

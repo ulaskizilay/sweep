@@ -12,6 +12,7 @@
 //! point. The whole family is therefore report-only, decided from measured
 //! facts rather than from a build-time assumption.
 
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -120,7 +121,7 @@ impl MountInfo {
     }
 }
 
-/// All mounts, sorted so lookups can find the longest matching prefix.
+/// Visible mounts, sorted so lookups can find the longest matching prefix.
 #[derive(Debug, Clone, Default)]
 pub struct MountTable {
     mounts: Vec<MountInfo>,
@@ -147,6 +148,38 @@ impl MountTable {
     /// ```
     pub fn parse(raw: &str) -> Self {
         let mut mounts: Vec<MountInfo> = raw.lines().filter_map(parse_line).collect();
+        let by_id: HashMap<_, _> = mounts.iter().map(|mount| (mount.id, mount)).collect();
+        // Mountinfo links stacked mounts to the lower mount at the same path.
+        // Its line order and numeric IDs do not identify the visible layer.
+        let covered: HashSet<_> = mounts
+            .iter()
+            .filter_map(|mount| {
+                let parent = by_id.get(&mount.parent_id)?;
+                (parent.id != mount.id && parent.mount_point == mount.mount_point)
+                    .then_some(parent.id)
+            })
+            .collect();
+        if !covered.is_empty() {
+            let mut hidden = covered.clone();
+            for mount in &mounts {
+                let mut child = mount;
+                // Bound the walk even if parsed input contains a parent cycle.
+                for _ in 0..mounts.len() {
+                    let Some(&parent) = by_id.get(&child.parent_id) else {
+                        break;
+                    };
+                    if parent.id == child.id {
+                        break;
+                    }
+                    if covered.contains(&parent.id) && child.mount_point != parent.mount_point {
+                        hidden.insert(mount.id);
+                        break;
+                    }
+                    child = parent;
+                }
+            }
+            mounts.retain(|mount| !hidden.contains(&mount.id));
+        }
         // Longest mount point first, so the first match is the closest mount.
         mounts.sort_by_key(|mount| std::cmp::Reverse(mount.mount_point.components().count()));
         Self { mounts }
@@ -411,6 +444,45 @@ mod tests {
         assert_eq!(home.mount_point, PathBuf::from("/home"));
         assert_eq!(home.fstype, FsType::Btrfs);
         assert_eq!(home.subvolume(), Some("/@home"));
+    }
+
+    #[test]
+    fn stacked_mounts_use_the_visible_layer_and_its_children() {
+        let root = "1 1 8:2 / / rw - ext4 /dev/root rw";
+        let lower = "40 1 0:40 / /tmp ro - tmpfs tmpfs rw";
+        let hidden = "41 40 0:41 / /tmp/hidden ro - tmpfs tmpfs rw";
+        let upper = "20 40 0:20 / /tmp rw - tmpfs tmpfs rw";
+        let visible = "21 20 0:21 / /tmp/visible ro - tmpfs tmpfs rw";
+
+        for lines in [
+            [root, lower, hidden, upper, visible],
+            [visible, upper, hidden, lower, root],
+        ] {
+            let table = MountTable::parse(&lines.join("\n"));
+            let path = Path::new("/tmp/hidden/file");
+            let mount = table.find(path).unwrap();
+            assert_eq!(mount.id, 20);
+            assert!(!mount.options.read_only);
+            assert!(!table.is_mount_point(Path::new("/tmp/hidden")));
+            assert!(table.is_mount_point(Path::new("/tmp")));
+            let mount = table.find(Path::new("/tmp/visible/file")).unwrap();
+            assert_eq!(mount.id, 21);
+            assert!(mount.options.read_only);
+        }
+    }
+
+    #[test]
+    fn writable_lower_mount_does_not_bypass_read_only_upper_mount() {
+        let table = MountTable::parse(
+            "1 1 8:2 / / rw - ext4 /dev/root rw\n20 1 0:20 / /tmp rw - tmpfs tmpfs rw\n30 20 0:30 / /tmp ro - tmpfs tmpfs rw",
+        );
+        assert!(
+            table
+                .find(Path::new("/tmp/file"))
+                .unwrap()
+                .options
+                .read_only
+        );
     }
 
     #[test]

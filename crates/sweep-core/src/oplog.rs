@@ -138,12 +138,12 @@ pub fn read_tail(path: &Path, limit: u64) -> io::Result<LogTail> {
 
 /// Decodes the lowercase hex [`encode_path`] writes, back into a path.
 pub fn decode_hex(hex: &str) -> Option<PathBuf> {
-    if hex.len() % 2 != 0 {
+    let (pairs, remainder) = hex.as_bytes().as_chunks::<2>();
+    if !remainder.is_empty() {
         return None;
     }
-    let mut bytes = Vec::with_capacity(hex.len() / 2);
-    let mut chars = hex.as_bytes().chunks_exact(2);
-    for pair in &mut chars {
+    let mut bytes = Vec::with_capacity(pairs.len());
+    for pair in pairs {
         let high = value(pair[0])?;
         let low = value(pair[1])?;
         bytes.push(high << 4 | low);

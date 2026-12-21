@@ -11,6 +11,8 @@ test gate, so no archive exists for it. `V0.1.1` is the first published release.
 
 ### Fixed
 
+- Cleanup uses the visible layer of a stacked mount. A hidden read-only
+  layer no longer blocks a writable mount at the same path.
 - Trash moves preserve existing entries. A kernel or filesystem without
   `RENAME_NOREPLACE` support refuses the move and leaves the source in place.
 

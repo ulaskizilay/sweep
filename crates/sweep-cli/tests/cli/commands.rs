@@ -547,8 +547,9 @@ fn purge_requires_the_manifests_it_removes_around() {
         std::fs::symlink_metadata(home.path().join("web/node_modules/.bin/left-pad")).is_err(),
         "a link inside a removed artifact goes with it"
     );
-    assert!(
-        std::path::Path::new("/usr/bin/python3").exists(),
+    assert_eq!(
+        std::fs::read_to_string(home.path().join("tools/python3")).expect("interpreter fixture"),
+        "interpreter fixture",
         "unlinking the venv interpreter never touches its target"
     );
 

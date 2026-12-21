@@ -281,8 +281,9 @@ pub fn project_home() -> tempfile::TempDir {
         home.path().join("web/node_modules/.bin/left-pad"),
     )
     .expect("link inside the artifact");
+    write(home.path(), "tools/python3", "interpreter fixture");
     std::os::unix::fs::symlink(
-        "/usr/bin/python3",
+        home.path().join("tools/python3"),
         home.path().join("pyproj/.venv/bin/python3"),
     )
     .expect("venv interpreter link");
