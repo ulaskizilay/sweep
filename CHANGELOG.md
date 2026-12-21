@@ -9,10 +9,23 @@ test gate, so no archive exists for it. `V0.1.1` is the first published release.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-22
+
+### Changed
+
+- Verified Rust 1.88 as the minimum compiler for the locked Linux workspace.
+- Signed release checksums and added install, upgrade, and removal gates for the
+  x86_64 pacman package. The aarch64 PKGBUILD continues to build from source.
+- Expanded the field validation protocol and recorded the V0.1.4 physical
+  CachyOS/btrfs/x86_64 verification. Physical ext4 and aarch64 evidence remains
+  pending.
+
 ### Fixed
 
 - Cleanup uses the visible layer of a stacked mount. A hidden read-only
   layer no longer blocks a writable mount at the same path.
+- Updated Serde dependencies to address RustSec advisories.
+- Fixed the alignment of the README’s trash confirmation preview.
 - Trash moves preserve existing entries. A kernel or filesystem without
   `RENAME_NOREPLACE` support refuses the move and leaves the source in place.
 
@@ -121,7 +134,8 @@ Every deletion goes through one validated plan and a single non-recursive
 `st_blocks`, and a copy-on-write filesystem says so instead of promising space
 back.
 
-[Unreleased]: https://github.com/ulaskizilay/sweep/compare/V0.1.4...main
+[Unreleased]: https://github.com/ulaskizilay/sweep/compare/V0.1.5...main
+[0.1.5]: https://github.com/ulaskizilay/sweep/compare/V0.1.4...V0.1.5
 [0.1.4]: https://github.com/ulaskizilay/sweep/compare/V0.1.3...V0.1.4
 [0.1.3]: https://github.com/ulaskizilay/sweep/compare/V0.1.2...V0.1.3
 [0.1.2]: https://github.com/ulaskizilay/sweep/compare/V0.1.1...V0.1.2

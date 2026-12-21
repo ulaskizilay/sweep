@@ -34,72 +34,76 @@ produce them.
 This document is the protocol for collecting that evidence. It is deliberately
 read-only: a field report never deletes anything.
 
-## What counts as a field report
-
-A report is useful when it contains:
-
-- a released build (`sweep --version` names a tag, not a local `cargo run`),
-- `sweep doctor --json` from the machine,
-- `sweep rules verify` with its exit code,
-- `sweep clean --dry-run --json`, and
-- the filesystem and architecture the roots live on.
-
-A report that says "it worked" without those files cannot be checked and is not
-counted as coverage.
-
 ## Protocol
 
-1. Install a released build: the release archive, or `packaging/sweep-cli` via
-   `makepkg -si`. Do not test a `cargo run` build; the version check matters.
-2. Run the collector:
+1. Use the same released version across the matrix. The current baseline is
+   V0.1.4. On x86_64, verify the signed pacman package or the release archive
+   against its published checksum. On aarch64, use the stable PKGBUILD and
+   verified tag source. Record the source, verification method, package or
+   archive digest, and the binary version. See [packaging](../packaging/README.md).
+2. On the physical machine, run as an ordinary user:
 
    ```console
-   $ scripts/field_report.sh
+   $ FIELD_RELEASE=V0.1.4 SWEEP=/path/to/sweep scripts/field_report.sh
    ```
 
-   It writes a directory named `field-report-<timestamp>/` with one file per
-   command under `raw/` (`<command>.txt`, `<command>.err` when non-empty, and
-   `<command>.exit`), plus a `report.md` summary. Nothing is deleted, moved, or
-   elevated.
-3. Read the output before sharing it. Absolute paths can contain a username, a
-   project name, or a file name you would rather not publish. Redact them; the
-   report is still useful with `$HOME` replaced by `/home/u`.
-4. Open a "Field report" issue and attach the directory (or a tarball of it).
-5. Optional, and only for a section you can afford to lose: run
-   `sweep clean --only <section> --yes`, then `sweep history --json --limit 1`
-   and include the result. This is the only step that changes the machine, and
-   it is not required for the coverage table.
+   The collector writes a new private `field-report-<timestamp>/` directory.
+   It records the kernel, architecture, mount and filesystem information,
+   version, binary digest, command exit codes, and JSON preview. The collector
+   performs neither cleanup nor elevation. A report with a version mismatch
+   or a failed required command is a diagnostic report.
+3. Compare the preview with what should be selected on the machine. Check
+   the mount covering each tested root in `doctor`, the rules verification
+   result, and the rule and final refusal codes in the dry-run JSON. Record
+   expected omissions such as a missing tool or a recent file. Investigate any
+   unexplained refusal, eligible item missing from the plan, or unanticipated
+   planned item.
+4. To verify changes to files, use a fresh disposable home directory on the
+   tested filesystem. Set `HOME` to it and clear inherited `XDG_CONFIG_HOME`,
+   `XDG_CACHE_HOME`, `XDG_DATA_HOME`, and `XDG_STATE_HOME`. Create an older
+   partial download, a fresh partial download, an older ignored partial
+   download and an unrelated control file. Preview
+   `sweep clean --dry-run --only user-essentials --json`. Confirm the old
+   candidate is the only planned item, then run
+   `sweep clean --only user-essentials --yes --json` inside the disposable home.
+   Check that the other files still have their original contents.
+5. In the same isolated home, create an old orphan cache with a known payload.
+   Verify the candidate in `sweep orphans --trash --dry-run --json` before
+   applying `sweep orphans --trash --yes --json`. Restore it through the
+   freedesktop trash implementation available on that machine. Check the
+   original path and byte digest and confirm both the trash payload and restore
+   record were cleared. Record the restore implementation and any skipped check.
+6. Keep `raw/` private. Share only reviewed copies or a path-free summary.
+   Replace home and project paths, machine names, device identifiers and mount
+   sources consistently. Keep filesystem types, rule IDs, reason codes and
+   counts intact. Link the reviewed evidence from the coverage table. File an
+   issue for unexpected behavior with the release, environment, affected
+   scenario and expected result.
 
 ## Coverage
 
-The table tracks distinct machines, not reports. One machine reporting ten times
-is one row.
+The table records independent physical machines for the baseline. A refreshed
+report from the same machine updates its row. CI, containers, emulation and
+loop-mounted fixtures provide additional automated evidence.
 
-| Filesystem | x86_64 | aarch64 |
+| Physical target | V0.1.4 report | Coverage |
 |---|---|---|
-| ext4 | - | - |
-| btrfs | [#10](https://github.com/ulaskizilay/sweep/issues/10) (CachyOS) | - |
-| xfs | - | - |
-| other | - | - |
+| CachyOS / btrfs / x86_64 | [Physical V0.1.4 report](field-reports/v0.1.4-cachyos-btrfs-x86_64.md) | Preview, permanent removal and KDE restore passed. Historical [V0.1.2 report](https://github.com/ulaskizilay/sweep/issues/10). |
+| Arch Linux / ext4 / x86_64 | Pending | Required |
+| Linux / aarch64 | Pending | Required. Record the backing filesystem and distribution. |
 
-The first report is from CachyOS, an Arch-based distribution: the table records
-the filesystem and architecture, and the linked report names the distribution
-and kernel so the evidence stays checkable.
+ext4 and btrfs are the baseline storage targets. Add XFS or other filesystems
+when support is explicitly included in the field baseline or a report identifies
+filesystem-specific behavior that needs verification.
 
-A row is filled when a report includes a dry run whose roots live on that
-filesystem. `tmpfs` and `overlay` do not count: they are the CI environment.
+## Release follow-up
 
-## What a report is checked against
-
-- `doctor` must name every mount the tested roots live on, and must not claim a
-  copy-on-write filesystem is anything else.
-- `rules verify` must exit 0. A parse error in a built-in pack is a release
-  blocker, not a field finding.
-- The dry run's skip reasons must be explicable from the machine: "tool not
-  installed", "path not present", "newer than N days". A refusal that cannot be
-  explained from the report is a bug.
-- A root that exists, is writable, and is still skipped without a reason is the
-  most valuable finding a report can contain.
+A baseline is complete when each required physical machine has a linked report
+for the same release and no open finding can cause data loss. Record the prior
+run and the new release when retesting. Repeat affected scenarios after changes
+to mount detection, deletion and trash policy, or package contents. Reproduce a
+potential data-loss finding with disposable fixtures and resolve it before
+continuing rollout.
 
 ## Residual risks to watch
 
