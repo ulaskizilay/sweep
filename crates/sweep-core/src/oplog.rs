@@ -18,8 +18,22 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+
+/// Identifies a run across processes and repeated calls in the same process.
+pub fn session_id(command: &str) -> String {
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let pid = std::process::id();
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    format!("{command}-{timestamp}-{pid}-{sequence}")
+}
 
 /// What happened to one candidate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,19 +121,19 @@ pub fn read_tail(path: &Path, limit: u64) -> io::Result<LogTail> {
     let mut file = File::open(path)?;
     let size = file.metadata()?.len();
     let start = size.saturating_sub(limit);
+    let mut partial_first_line = false;
     if start > 0 {
-        file.seek(SeekFrom::Start(start))?;
+        file.seek(SeekFrom::Start(start - 1))?;
+        let mut previous = [0];
+        file.read_exact(&mut previous)?;
+        partial_first_line = previous[0] != b'\n';
     }
     let mut raw = Vec::new();
-    file.read_to_end(&mut raw)?;
+    file.take(size - start).read_to_end(&mut raw)?;
     let text = String::from_utf8_lossy(&raw);
-    let mut lines: Vec<&str> = text.lines().collect();
-    if start > 0 && !lines.is_empty() {
-        lines.remove(0);
-    }
-    let mut rows = Vec::with_capacity(lines.len());
+    let mut rows = Vec::new();
     let mut malformed = 0;
-    for line in lines {
+    for line in text.lines().skip(usize::from(partial_first_line)) {
         if line.trim().is_empty() {
             continue;
         }
@@ -453,6 +467,27 @@ mod tests {
             tail.rows.last().map(|row| row.path.as_str()),
             Some("/tmp/49")
         );
+    }
+
+    #[test]
+    fn a_tail_starting_at_a_record_boundary_keeps_that_record() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("operations.jsonl");
+        let row = b"{\"ts\":\"t\",\"cmd\":\"clean\",\"session\":\"s\",\"action\":\"REMOVED\",\"rule\":\"r\"}\n";
+        std::fs::write(&path, [row.as_slice(), row.as_slice()].concat()).unwrap();
+
+        let tail = read_tail(&path, row.len() as u64).unwrap();
+        assert!(tail.truncated);
+        assert_eq!(tail.rows.len(), 1);
+        assert_eq!(tail.malformed, 0);
+    }
+
+    #[test]
+    fn each_invocation_has_a_distinct_session_id() {
+        let first = session_id("clean");
+        let second = session_id("clean");
+        assert!(first.starts_with("clean-"));
+        assert_ne!(first, second);
     }
 
     #[test]

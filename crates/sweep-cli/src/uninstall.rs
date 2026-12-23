@@ -22,7 +22,7 @@ use std::process::ExitCode;
 
 use serde::Serialize;
 use sweep_core::leftovers::{self, Leftover};
-use sweep_core::oplog::{encode_path, rfc3339, Action as LogAction, Oplog, Record};
+use sweep_core::oplog::{encode_path, rfc3339, session_id, Action as LogAction, Oplog, Record};
 use sweep_core::packages::{self, Package};
 use sweep_core::paths::Xdg;
 use sweep_core::privilege::{self, SystemElevator};
@@ -229,7 +229,7 @@ pub fn run(packages: Vec<String>, json: bool, verbose: u8, dry_run: bool, yes: b
     report.stdout = Some(run.stdout.clone());
     report.stderr = Some(run.stderr.clone());
 
-    let session = format!("uninstall-{}", now_unix());
+    let session = session_id("uninstall");
     let mut log = Oplog::open(&xdg.state_dir(), session.clone()).ok();
 
     // One row per package, in the shared log, so `sweep history` shows the run

@@ -1041,6 +1041,52 @@ fn clean_dry_run_json_is_one_document_with_a_repeatable_plan_hash() {
 }
 
 #[test]
+fn expected_plan_blocks_a_changed_tree_and_accepts_a_fresh_preview() {
+    let home = home();
+    let root = ".cache/mozilla/firefox/profile/cache2/entries";
+    let first = format!("{root}/first");
+    let second = format!("{root}/second");
+    write(home.path(), &first, "first cache entry");
+
+    let preview = || {
+        let output = run_in(
+            home.path(),
+            &["clean", "--dry-run", "--json", "--only", "browsers"],
+        );
+        assert_eq!(output.code, Some(0), "{}", output.stderr);
+        let report: serde_json::Value = serde_json::from_str(&output.stdout).unwrap();
+        report["plan_hash"].as_str().unwrap().to_owned()
+    };
+    let apply = |expected: &str| {
+        run_in(
+            home.path(),
+            &[
+                "clean",
+                "--only",
+                "browsers",
+                "--expect-plan",
+                expected,
+                "--yes",
+            ],
+        )
+    };
+
+    let stale = preview();
+    write(home.path(), &second, "second cache entry");
+    let refused = apply(&stale);
+    assert_eq!(refused.code, Some(6), "{}", refused.stderr);
+    assert!(refused.stderr.contains("plan hash mismatch"));
+    assert!(home.path().join(&first).exists());
+    assert!(home.path().join(&second).exists());
+    assert!(!home.path().join(".local/state/sweep").exists());
+
+    let applied = apply(&preview());
+    assert_eq!(applied.code, Some(0), "{}", applied.stderr);
+    assert!(!home.path().join(first).exists());
+    assert!(!home.path().join(second).exists());
+}
+
+#[test]
 fn only_restricts_the_run_to_the_named_sections() {
     let home = home();
     write(

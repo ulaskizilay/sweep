@@ -9,6 +9,17 @@ test gate, so no archive exists for it. `V0.1.1` is the first published release.
 
 ## [Unreleased]
 
+### Added
+
+- Cleanup confirmations show affected sections, the plan hash, and example
+  paths. `--expect-plan` lets callers require the hash from a separate dry run.
+- `sweep history --log-mib` controls how much of the operation log to read.
+
+### Fixed
+
+- Concurrent runs receive distinct operation-log session IDs.
+- A log tail starting at the beginning of a record keeps that record.
+
 ## [0.1.5] - 2026-12-22
 
 ### Changed
