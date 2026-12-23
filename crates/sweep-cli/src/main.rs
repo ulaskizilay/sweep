@@ -64,13 +64,8 @@ enum Command {
 
     /// Reclaim cache, log and build space through the validated plan.
     Clean {
-        /// Show the plan and stop: no deletion, no operation-log entry.
-        #[arg(long, conflicts_with = "yes")]
-        dry_run: bool,
-
-        /// Apply the plan without asking. Required when stdin is not a terminal.
-        #[arg(long)]
-        yes: bool,
+        #[command(flatten)]
+        plan: pipeline::PlanArgs,
 
         /// Also sweep root-owned system caches, through run0 or sudo.
         ///
@@ -94,13 +89,8 @@ enum Command {
     /// `Cargo.toml`. The manifest is also the recipe, so the artifact comes back
     /// with one install command.
     Purge {
-        /// Show the plan and stop: no deletion, no operation-log entry.
-        #[arg(long, conflicts_with = "yes")]
-        dry_run: bool,
-
-        /// Apply the plan without asking. Required when stdin is not a terminal.
-        #[arg(long)]
-        yes: bool,
+        #[command(flatten)]
+        plan: pipeline::PlanArgs,
     },
 
     /// Remove installer files that have already been installed or can be fetched again.
@@ -109,13 +99,8 @@ enum Command {
     /// images in the downloads directory (`XDG_DOWNLOAD_DIR`, default
     /// `~/Downloads`) that nobody has touched for a month.
     Installer {
-        /// Show the plan and stop: no deletion, no operation-log entry.
-        #[arg(long, conflicts_with = "yes")]
-        dry_run: bool,
-
-        /// Apply the plan without asking. Required when stdin is not a terminal.
-        #[arg(long)]
-        yes: bool,
+        #[command(flatten)]
+        plan: pipeline::PlanArgs,
     },
 
     /// Remove packages, and show what pacman would remove first.
@@ -158,6 +143,15 @@ enum Command {
             value_parser = clap::value_parser!(u16).range(1..=1_000)
         )]
         limit: u16,
+
+        /// How much of the end of the operation log to read, in MiB.
+        #[arg(
+            long,
+            value_name = "MIB",
+            default_value_t = history::DEFAULT_LOG_MIB,
+            value_parser = clap::value_parser!(u16).range(1..=64)
+        )]
+        log_mib: u16,
     },
 
     /// Explore disk usage, and move a chosen entry to the trash.
@@ -186,13 +180,8 @@ enum Command {
     /// The clone, the sources and the PKGBUILD stay: an edited recipe exists
     /// nowhere else. Only the archive makepkg can build again is removed.
     Aur {
-        /// Show the plan and stop: no deletion, no operation-log entry.
-        #[arg(long, conflicts_with = "yes")]
-        dry_run: bool,
-
-        /// Apply the plan without asking. Required when stdin is not a terminal.
-        #[arg(long)]
-        yes: bool,
+        #[command(flatten)]
+        plan: pipeline::PlanArgs,
     },
 
     /// Print a completion script for one shell.
@@ -277,6 +266,9 @@ pub(crate) const EXIT_USAGE: u8 = 2;
 /// worth investigating.
 pub(crate) const EXIT_DECLINED: u8 = 5;
 
+/// Exit code for a plan that differs from the preview requested by the caller.
+pub(crate) const EXIT_PLAN_CHANGED: u8 = 6;
+
 /// Exit code for a refusal that is about the environment, not the command line.
 ///
 /// Distinct from 2 (usage error) on purpose: a script can tell "you typed the
@@ -316,8 +308,7 @@ fn main() -> ExitCode {
             RulesCommand::Verify => rules::verify(cli.json, cli.verbose),
         },
         Command::Clean {
-            dry_run,
-            yes,
+            plan,
             privileged,
             only,
         } => pipeline::run(
@@ -325,8 +316,7 @@ fn main() -> ExitCode {
             cli.json,
             cli.verbose,
             &only,
-            dry_run,
-            yes,
+            &plan,
             privileged,
         ),
         Command::Status => status::run(cli.json, cli.verbose),
@@ -335,36 +325,35 @@ fn main() -> ExitCode {
             dry_run,
             yes,
         } => uninstall::run(packages, cli.json, cli.verbose, dry_run, yes),
-        Command::History { limit } => history::run(limit as usize, cli.json, cli.verbose),
+        Command::History { limit, log_mib } => {
+            history::run(usize::from(limit), log_mib, cli.json, cli.verbose)
+        }
         Command::Optimize { dry_run, yes } => optimize::run(cli.json, cli.verbose, dry_run, yes),
         Command::Analyze { path, largest } => {
             analyze::run(path, largest.map(usize::from), cli.json, cli.verbose)
         }
-        Command::Aur { dry_run, yes } => pipeline::run(
+        Command::Aur { plan } => pipeline::run(
             pipeline::Scope::AUR,
             cli.json,
             cli.verbose,
             &[],
-            dry_run,
-            yes,
+            &plan,
             false,
         ),
-        Command::Installer { dry_run, yes } => pipeline::run(
+        Command::Installer { plan } => pipeline::run(
             pipeline::Scope::INSTALLER,
             cli.json,
             cli.verbose,
             &[],
-            dry_run,
-            yes,
+            &plan,
             false,
         ),
-        Command::Purge { dry_run, yes } => pipeline::run(
+        Command::Purge { plan } => pipeline::run(
             pipeline::Scope::PURGE,
             cli.json,
             cli.verbose,
             &[],
-            dry_run,
-            yes,
+            &plan,
             false,
         ),
         Command::Completions { shell } => packaging::completions(shell),

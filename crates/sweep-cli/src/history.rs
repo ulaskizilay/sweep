@@ -1,9 +1,8 @@
 //! `sweep history` — what sweep did, read back from its own log.
 //!
 //! Every command that changes the machine appends one row per decision to
-//! `operations.jsonl`. This module is the only reader that shows the whole file
-//! rather than the newest session, and it is read-only: it opens the log, it
-//! never creates it, and a missing log is an empty history rather than an error.
+//! `operations.jsonl`. History reads a bounded tail of the log and summarizes
+//! its sessions. A missing log is an empty history.
 //!
 //! A session is one invocation. It is the unit a user remembers ("the clean I
 //! ran last night"), and it is the unit the log already groups rows by, so the
@@ -31,13 +30,8 @@ use crate::format::{human_bytes, human_count};
 /// Sessions printed when the caller names no limit.
 pub const DEFAULT_SESSIONS: u16 = 20;
 
-/// Bytes of log this command will read.
-///
-/// Eight mebibytes is on the order of a hundred thousand rows: a year of daily
-/// sweeps, read in one pass without a scan over a log that has grown without
-/// bound. `--all` does not exist on purpose; a user who needs more can read the
-/// file, and a command that silently scans a gigabyte is a command that hangs.
-const WINDOW: u64 = 8 * 1024 * 1024;
+/// Default size of the operation log tail to read.
+pub const DEFAULT_LOG_MIB: u16 = 8;
 
 #[derive(Debug, Default, Serialize)]
 struct Counts {
@@ -113,7 +107,7 @@ struct LogInfo {
     truncated: bool,
 }
 
-pub fn run(limit: usize, json: bool, verbose: u8) -> ExitCode {
+pub fn run(limit: usize, log_mib: u16, json: bool, verbose: u8) -> ExitCode {
     let xdg = match Xdg::from_env() {
         Ok(xdg) => xdg,
         Err(error) => {
@@ -121,7 +115,7 @@ pub fn run(limit: usize, json: bool, verbose: u8) -> ExitCode {
             return ExitCode::from(crate::EXIT_UNSUPPORTED_ENVIRONMENT);
         }
     };
-    let report = match gather(&xdg, limit) {
+    let report = match gather(&xdg, limit, log_mib) {
         Ok(report) => report,
         Err(message) => {
             eprintln!("sweep history: {message}");
@@ -143,15 +137,16 @@ pub fn run(limit: usize, json: bool, verbose: u8) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn gather(xdg: &Xdg, limit: usize) -> Result<Report, String> {
+fn gather(xdg: &Xdg, limit: usize, log_mib: u16) -> Result<Report, String> {
+    let window = u64::from(log_mib) * 1024 * 1024;
     let path = xdg.state_dir().join("operations.jsonl");
-    let (rows, log) = match oplog::read_tail(&path, WINDOW) {
+    let (rows, log) = match oplog::read_tail(&path, window) {
         Ok(tail) => (
             tail.rows,
             LogInfo {
                 path: path.display().to_string(),
                 bytes: tail.size,
-                window: tail.size.min(WINDOW),
+                window: tail.size.min(window),
                 rows: 0,
                 malformed: tail.malformed as u64,
                 truncated: tail.truncated,
@@ -437,7 +432,7 @@ mod tests {
     fn a_missing_log_is_an_empty_history_not_an_error() {
         let temp = tempfile::tempdir().expect("tempdir");
         let xdg = xdg_at(temp.path());
-        let report = gather(&xdg, 20).expect("report");
+        let report = gather(&xdg, 20, DEFAULT_LOG_MIB).expect("report");
         assert!(report.sessions.is_empty());
         assert_eq!(report.log.rows, 0);
         let text = render(&report, 0);
@@ -458,7 +453,7 @@ mod tests {
                 ("aur-2", "aur", Action::Removed, 4096, None),
             ],
         );
-        let report = gather(&xdg, 20).expect("report");
+        let report = gather(&xdg, 20, DEFAULT_LOG_MIB).expect("report");
         assert_eq!(report.sessions.len(), 2);
         assert_eq!(report.sessions[0].command, "clean");
         assert_eq!(report.sessions[0].counts.removed, 2);
@@ -480,7 +475,7 @@ mod tests {
             })
             .collect();
         write_log(&xdg, &rows);
-        let report = gather(&xdg, 2).expect("report");
+        let report = gather(&xdg, 2, DEFAULT_LOG_MIB).expect("report");
         assert_eq!(report.sessions.len(), 2, "two sessions are printed");
         assert_eq!(report.sessions_found, 5, "five were read");
         assert_eq!(report.totals.removed, 5, "the totals cover the window");
@@ -504,7 +499,7 @@ mod tests {
                 ("analyze-2", "analyze", Action::Trashed, 4096, None),
             ],
         );
-        let report = gather(&xdg, 20).expect("report");
+        let report = gather(&xdg, 20, DEFAULT_LOG_MIB).expect("report");
         let text = render(&report, 1);
         assert!(text.contains("1 removed · 1.0 GiB"), "{text}");
         assert!(text.contains("1 failed"), "{text}");

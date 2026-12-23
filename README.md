@@ -2,7 +2,7 @@
 
 # sweep
 
-**Safe, previewable disk cleanup and system health for Arch Linux, with one validated way to delete a file.**
+**Previewable disk cleanup and system health for Arch Linux.**
 
 [![CI](https://github.com/ulaskizilay/sweep/actions/workflows/ci.yml/badge.svg)](https://github.com/ulaskizilay/sweep/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -23,10 +23,10 @@
 
 `sweep` reclaims cache, log, build artifact, and package space on Arch Linux. Start with `sweep clean --dry-run` to review candidates before permanent removal. The cleanup checks include protected paths, recognized snapshot directories, and files visible to the open-file scan. The [safety model](docs/SAFETY.md#residual-risks) describes the limits of those checks.
 
-- **One deletion funnel**: Every `clean` path passes twenty checks before reaching a single non-recursive `unlinkat` syscall.
+- **One deletion funnel**: Planned permanent deletions go through the path policy and a non-recursive `unlinkat` syscall.
 - **Fail-closed by design**: Missing mount info, unreadable `/proc` entries, or active file handles always result in a refusal with a stable reason code.
 - **Never runs as root**: `sweep` refuses `uid 0` (exit 78). System caches elevate only after user confirmation via `run0` or `sudo` with a fixed, shell-free argument list.
-- **Recoverable where it counts**: `analyze` and `uninstall` leftovers move items to the trash (`renameat2`) instead of unlinking them.
+- **Recoverable trash moves**: `analyze`, `orphans --trash`, and the leftover phase of `uninstall` move eligible items to the freedesktop trash.
 - **Operation history**: Deletions, trash moves, and index rebuilds can be reviewed in `~/.local/state/sweep/operations.jsonl`.
 
 ---
@@ -52,15 +52,17 @@ flowchart LR
     F -->|--dry-run / Declined| G[Exit Without Changes]
     F -->|Confirmed| H{Action Type}
     H -->|clean / purge / aur / installer| I[Single Funnel: unlinkat]
-    H -->|analyze / uninstall leftovers| J[Freedesktop Trash: renameat2]
+    H -->|analyze / orphans --trash / uninstall leftovers| J[Freedesktop Trash: renameat2]
+    H -->|uninstall packages| P[pacman -Rs]
     I --> K[operations.jsonl]
     J --> K
+    P --> K
 ```
 
 Four structural invariants hold across the codebase:
 
 1. **`PlanItem` has no public constructor.** `Plan::push` is the only builder, and it invokes `validate` first.
-2. **One function deletes.** `sweep_core::funnel::apply` is the sole filesystem-mutating path for deletions; everything else is read-only.
+2. **Planned permanent deletions share one function.** `sweep_core::funnel::apply` handles planned file removal. Trash moves use the freedesktop trash, and package removal is delegated to `pacman -Rs`.
 3. **Any uncertainty is a refusal.** Unreadable mounts, unknown filesystems, or open file handles in `/proc` deny rather than guess.
 4. **Deletion cannot recurse.** `unlinkat` on a non-empty directory fails with `ENOTEMPTY` at the kernel level.
 
@@ -101,6 +103,19 @@ Read-only summary of disk usage, memory, package cache, orphan packages, unowned
 ### Previewing a Cleanup Plan (`sweep clean --dry-run`)
 
 Shows every section, item count, refused paths with reasons, and the deterministic plan hash before touching a single byte.
+
+The interactive confirmation shows the sections with candidates, the plan hash,
+and up to five example paths. To require a match with a separate preview, copy
+its plan hash into `--expect-plan` and keep the same command and section filters:
+
+```bash
+sweep clean --dry-run --only browsers
+sweep clean --only browsers --expect-plan HASH_FROM_PREVIEW --yes
+```
+
+`clean`, `purge`, `aur`, and `installer` accept `--expect-plan`. A mismatch
+exits with status 6 before deletion. The hash covers the planned rules and
+resolved paths. The filesystem checks run separately during application.
 
 <div align="center">
 <img src="site/assets/clean-dry-run.svg" alt="sweep clean --dry-run previewing a validated cleanup plan with plan hash and skip reasons" width="780">
@@ -157,6 +172,12 @@ flowchart TB
 | `sweep optimize` | Rebuild user-side fontconfig, application, and MIME indexes via their owning tools |
 | `sweep history` | Read back `~/.local/state/sweep/operations.jsonl` grouped by session (`--verbose`, `--json`) |
 | `sweep completions <shell>` | Print shell completions for `bash`, `zsh`, or `fish` |
+
+`sweep history` shows up to 20 runs from the latest 8 MiB of the operation log
+by default. Use `--limit` to change how many runs are displayed and `--log-mib`
+to read up to 64 MiB. Sweep appends to the JSONL file without automatic expiry.
+To archive the log, move it while no Sweep commands are writing to it. The
+next mutating run that logs operations creates a new file.
 
 ---
 

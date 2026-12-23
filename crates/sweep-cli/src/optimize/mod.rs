@@ -36,7 +36,7 @@ use std::process::{ExitCode, Stdio};
 use std::time::Instant;
 
 use serde::Serialize;
-use sweep_core::oplog::{encode_path, rfc3339, Action as LogAction, Oplog, Record};
+use sweep_core::oplog::{encode_path, rfc3339, session_id, Action as LogAction, Oplog, Record};
 use sweep_core::paths::Xdg;
 
 use crate::consent::{self, Consent};
@@ -206,7 +206,7 @@ pub fn run(json: bool, verbose: u8, dry_run: bool, yes: bool) -> ExitCode {
         }
     }
 
-    let session = format!("optimize-{}", now_unix());
+    let session = session_id("optimize");
     let mut oplog = Oplog::open(&xdg.state_dir(), session.clone()).ok();
     let mut outcomes: Vec<Outcome> = Vec::with_capacity(scheduled.len());
     let mut failed = false;

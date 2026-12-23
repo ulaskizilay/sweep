@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use sweep_core::oplog::{encode_path, rfc3339, Action as LogAction, Oplog, Record};
+use sweep_core::oplog::{encode_path, rfc3339, session_id, Action as LogAction, Oplog, Record};
 use sweep_core::paths::Xdg;
 use sweep_core::probe::RealProbe;
 
@@ -285,7 +285,7 @@ fn select_targets<'a>(
 }
 
 fn move_to_trash(xdg: &Xdg, trash: &Trash, selected: &[&Candidate], now: i64) -> Vec<TrashResult> {
-    let session = format!("orphans-{now}");
+    let session = session_id("orphans");
     let mut log = Oplog::open(&xdg.state_dir(), session.clone()).ok();
     let mut results = Vec::with_capacity(selected.len());
 

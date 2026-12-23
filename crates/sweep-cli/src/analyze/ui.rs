@@ -15,7 +15,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 use ratatui::Frame;
-use sweep_core::oplog::{rfc3339, Action as LogAction, Oplog, Record};
+use sweep_core::oplog::{rfc3339, session_id, Action as LogAction, Oplog, Record};
 use sweep_core::paths::Xdg;
 
 use super::app::{Action, App, Mode};
@@ -61,7 +61,7 @@ fn event_loop(
     trash: &Result<Trash, std::io::Error>,
     verbose: u8,
 ) -> std::io::Result<()> {
-    let session = format!("analyze-{}", now_unix());
+    let session = session_id("analyze");
     let mut oplog: Option<Oplog> = None;
 
     loop {

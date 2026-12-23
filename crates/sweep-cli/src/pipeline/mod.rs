@@ -46,7 +46,7 @@ use crate::format::human_bytes;
 use crate::progress::Progress;
 use serde::Serialize;
 use sweep_core::fs_facts::MountTable;
-use sweep_core::oplog::{encode_path, rfc3339, Action, Oplog, Record};
+use sweep_core::oplog::{encode_path, rfc3339, session_id, Action, Oplog, Record};
 use sweep_core::privilege::{self, Elevator, SystemElevator};
 use sweep_core::probe::{FsProbe, RealProbe};
 use sweep_core::rules::{Kind, Privilege, RuleSet, Section};
@@ -380,13 +380,27 @@ pub(super) struct Totals {
     pub(super) bytes: u64,
 }
 
+#[derive(Debug, clap::Args)]
+pub(crate) struct PlanArgs {
+    /// Show the plan and stop: no deletion, no operation-log entry.
+    #[arg(long, conflicts_with_all = ["yes", "expect_plan"])]
+    dry_run: bool,
+
+    /// Apply the plan without asking. Required when stdin is not a terminal.
+    #[arg(long)]
+    yes: bool,
+
+    /// Apply only if the planned rule and path set matches the dry-run hash.
+    #[arg(long, value_name = "HASH")]
+    expect_plan: Option<String>,
+}
+
 pub fn run(
     scope: Scope,
     json: bool,
     verbose: u8,
     only: &[Section],
-    dry_run: bool,
-    yes: bool,
+    args: &PlanArgs,
     privileged: bool,
 ) -> ExitCode {
     let command = scope.command;
@@ -448,7 +462,11 @@ pub fn run(
         }
     };
 
-    let mode = if dry_run { Mode::DryRun } else { Mode::Apply };
+    let mode = if args.dry_run {
+        Mode::DryRun
+    } else {
+        Mode::Apply
+    };
     // The walk can take a minute on a full cache. On a terminal it keeps one
     // line on stderr, which is cleared before any of the output below starts.
     let progress = Progress::new(json);
@@ -499,13 +517,17 @@ pub fn run(
         return finish(json, verbose, &report, 0);
     }
 
+    if !matches_expected_plan(command, &plan, args.expect_plan.as_deref()) {
+        return ExitCode::from(crate::EXIT_PLAN_CHANGED);
+    }
+
     // An empty plan is not a question worth asking, and it must not create the
     // state directory: nothing happened, so nothing is recorded.
     if plan.is_empty() {
         return finish(json, verbose, &report, 0);
     }
 
-    match confirm(command, plan.len(), plan.total_bytes(), yes) {
+    match confirm(command, &plan, &report, args.yes) {
         Consent::Granted => {}
         Consent::Declined(message) => {
             eprintln!("sweep {command}: {message}");
@@ -518,13 +540,16 @@ pub fn run(
     // changes no inode, so the funnel's `st_dev`/`st_ino` re-check cannot catch
     // it. Whatever it names now leaves the plan.
     withdraw_live_versions(&mut plan, &mut report, &set, &xdg, &probe);
+    if !matches_expected_plan(command, &plan, args.expect_plan.as_deref()) {
+        return ExitCode::from(crate::EXIT_PLAN_CHANGED);
+    }
     if plan.is_empty() {
         // Everything the user confirmed was withdrawn, so nothing happened and
         // nothing is recorded. Same rule as a plan that was empty to begin with.
         return finish(json, verbose, &report, 0);
     }
 
-    let session = format!("{command}-{}", now_unix());
+    let session = session_id(command);
     let log_path = xdg.state_dir().join("operations.jsonl");
     let mut oplog = match Oplog::open(&xdg.state_dir(), session.clone()) {
         Ok(log) => {
@@ -1021,20 +1046,49 @@ pub(super) fn log_reply(oplog: Option<&mut Oplog>, cmd: &str, reply: &privilege:
     }
 }
 
-/// Asks before deleting, in the shape every command's question has.
-///
-/// The decision itself is [`crate::consent::ask`]; this is only the sentence,
-/// which names the command, the count and the space so the question can be
-/// answered without scrolling back to the plan.
-pub(super) fn confirm(command: &str, items: usize, bytes: u64, yes: bool) -> Consent {
-    crate::consent::ask(
-        &format!(
-            "sweep {command} will permanently remove {items} items ({}).\nContinue?",
-            human_bytes(bytes)
-        ),
-        &format!("remove {items} items ({})", human_bytes(bytes)),
-        yes,
-    )
+fn matches_expected_plan(command: &str, plan: &Plan, expected: Option<&str>) -> bool {
+    let Some(expected) = expected else {
+        return true;
+    };
+    if expected == plan.hash() {
+        return true;
+    }
+    eprintln!(
+        "sweep {command}: plan hash mismatch (expected {expected:?}, found {}).\nNothing was changed. Run with --dry-run to review the current plan.",
+        plan.hash()
+    );
+    false
+}
+
+fn confirm(command: &str, plan: &Plan, report: &PipelineReport, yes: bool) -> Consent {
+    use std::fmt::Write as _;
+
+    if yes {
+        return Consent::Granted;
+    }
+
+    let count = plan.len();
+    let size = human_bytes(plan.total_bytes());
+    let sections = report
+        .sections
+        .iter()
+        .filter(|section| section.items > 0)
+        .map(|section| section.section)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut prompt = format!(
+        "sweep {command} will permanently remove {count} items ({size}).\n\
+         Sections with candidates: {sections}\nPlan hash: {}\nExample paths:\n",
+        plan.hash()
+    );
+    for item in plan.items().iter().take(5) {
+        let _ = writeln!(prompt, "  {:?}", item.literal());
+    }
+    if count > 5 {
+        let _ = writeln!(prompt, "  … and {} more", count - 5);
+    }
+    prompt.push_str("Continue?");
+    crate::consent::ask(&prompt, &format!("remove {count} items ({size})"), false)
 }
 
 pub(super) struct Built {
