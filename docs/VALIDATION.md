@@ -89,7 +89,7 @@ loop-mounted fixtures provide additional automated evidence.
 | Physical target | V0.1.4 report | Coverage |
 |---|---|---|
 | CachyOS / btrfs / x86_64 | [Physical V0.1.4 report](field-reports/v0.1.4-cachyos-btrfs-x86_64.md) | Preview, permanent removal and KDE restore passed. Historical [V0.1.2 report](https://github.com/ulaskizilay/sweep/issues/10). |
-| Arch Linux / ext4 / x86_64 | Pending | Required |
+| Arch Linux / ext4 / x86_64 | [Physical V0.1.4 report](field-reports/v0.1.4-cachyos-ext4-x86_64.md) | Preview, permanent removal and KDE restore passed on physical ext4 (CachyOS, Arch-based, external USB disk). |
 | Linux / aarch64 | Pending | Required. Record the backing filesystem and distribution. |
 
 ext4 and btrfs are the baseline storage targets. Add XFS or other filesystems
